@@ -11,6 +11,10 @@ export function affected(paths) {
   };
   const all = () => Object.keys(result).forEach((k) => (result[k] = true));
   for (const file of paths) {
+    // The independent SwiftUI target has its own build workflow. It is not an
+    // input to Render, the website, or the legacy Capacitor applications.
+    if (file.startsWith("apps/ios/") || file === ".github/workflows/ios-native.yml")
+      continue;
     if (/^(docs\/|README\.md$|AGENTS\.md$|tests\/|\.gitignore$)/.test(file))
       continue;
     if (file.startsWith("apps/admin/")) {

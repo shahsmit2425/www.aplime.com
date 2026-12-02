@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 // @ts-expect-error The deployment selector intentionally runs as plain Node ESM.
 import { affected } from "../scripts/affected.mjs";
+
+test("independent SwiftUI changes do not deploy Render or Capacitor", () => {
+  assert.deepEqual(affected(["apps/ios/Sources/Views.swift", ".github/workflows/ios-native.yml"]), {
+    admin: false, web: false, api: false, worker: false, mobile: false,
+  });
+  assert.equal(affected(["apps/ios/Sources/Views.swift", "src/client/ui.tsx"]).web, true);
+});
 test("owner-only admin provisioning scripts are available on API without deploying clients or worker", () => {
   for (const path of [
     "scripts/admin-access.ts",

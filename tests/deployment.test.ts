@@ -112,11 +112,15 @@ test("release deployment depends on validation, and mobile depends on matching w
     w.jobs.web.outputs["android-enabled"],
     "${{ steps.mobile.outputs.android }}",
   );
-  assert.equal(w.jobs.ios.env.MOBILE_PLATFORM, "ios");
+  assert.equal(w.jobs.ios.uses, "./.github/workflows/ios-native.yml");
+  const native = parse(readFileSync(".github/workflows/ios-native.yml", "utf8"));
   assert.equal(
-    w.jobs.ios.env.MOBILE_APP_ID,
-    "${{ needs.validate.outputs.ios-app-id }}",
+    native.jobs["native-ios"].environment,
+    "${{ github.ref_name == 'main' && 'production' || github.ref_name }}",
   );
+  assert.ok(native.jobs["native-ios"].steps.some(
+    (step: any) => step.run === "python3 apps/ios/prepare.py",
+  ));
   const settings = w.jobs.web.steps.find((step: any) => step.id === "mobile");
   assert.equal(settings.env.IOS_ENABLED, "${{ vars.IOS_RELEASES_ENABLED }}");
   assert.equal(

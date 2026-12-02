@@ -1,0 +1,7 @@
+/Generated/
+/*.xcodeproj/
+/build/
+/DerivedData/
+__pycache__/
+/fastlane/report.xml
+/fastlane/README.md

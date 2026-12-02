@@ -1,0 +1,125 @@
+name: Native iOS SwiftUI
+
+on:
+  workflow_call:
+    inputs:
+      upload_testflight:
+        type: boolean
+        default: false
+      build_number:
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      upload_testflight:
+        description: Upload this pilot to TestFlight after simulator tests pass
+        type: boolean
+        default: false
+      build_number:
+        description: Optional build number override; blank uses the workflow run number
+        type: string
+        default: ""
+  pull_request:
+    paths:
+      - apps/ios/**
+      - config/environments.json
+      - .github/workflows/ios-native.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  configuration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s apps/ios -p 'test_*.py' -v
+
+  native-ios:
+    if: github.event_name != 'pull_request'
+    needs: configuration-tests
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: ${{ github.ref_name == 'main' && 'production' || github.ref_name }}
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+      API_URL: ${{ vars.API_URL }}
+      GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUILD_NUMBER: ${{ inputs.build_number }}
+      BUNDLE_GEMFILE: ${{ github.workspace }}/fastlane/Gemfile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require an environment branch
+        run: |
+          case "$GITHUB_REF_NAME" in development|stagging|main) ;; *) echo "Select development, stagging, or main."; exit 1 ;; esac
+      - name: Set iOS build number
+        run: |
+          if [ -z "$BUILD_NUMBER" ]; then
+            echo "BUILD_NUMBER=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
+          fi
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Prepare native configuration
+        run: python3 apps/ios/prepare.py
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec apps/ios/project.yml
+      - name: Build and test on an iOS simulator
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/ios-native
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for runtime, devices in d["devices"].items() if "iOS" in runtime for x in devices if x["name"].startswith("iPhone")))')
+          xcodebuild test -project apps/ios/AplimeNative.xcodeproj -scheme AplimeNative -configuration Debug -destination "platform=iOS Simulator,id=$DEVICE_ID" -resultBundlePath artifacts/ios-native/Tests.xcresult CODE_SIGNING_ALLOWED=NO | tee artifacts/ios-native/simulator.log
+      - uses: ruby/setup-ruby@v1
+        if: inputs.upload_testflight
+        with:
+          ruby-version: "3.3"
+      - name: Install signing tools
+        if: inputs.upload_testflight
+        run: bundle install
+      - name: Prepare signing files
+        if: inputs.upload_testflight
+        env:
+          CERTIFICATE: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: |
+          test -n "$CERTIFICATE" && test -n "$PROFILE"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/native-distribution.p12"
+          printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/native-distribution.mobileprovision"
+          echo "IOS_CERTIFICATE_PATH=$RUNNER_TEMP/native-distribution.p12" >> "$GITHUB_ENV"
+          echo "IOS_PROFILE_PATH=$RUNNER_TEMP/native-distribution.mobileprovision" >> "$GITHUB_ENV"
+      - name: Upload native pilot to TestFlight
+        if: inputs.upload_testflight
+        working-directory: apps/ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_BASE64: ${{ secrets.ASC_KEY_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: bundle exec fastlane beta
+      - name: Preserve native build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-ios-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/ios-native/*.log
+            artifacts/ios-native/*.xcresult
+            artifacts/ios-native/logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/native-distribution.p12" "$RUNNER_TEMP/native-distribution.mobileprovision"

@@ -1,0 +1,30 @@
+ROOT = File.expand_path("../../..", __dir__)
+default_platform(:ios)
+
+platform :ios do
+  desc "Upload the independent SwiftUI pilot; does not deploy Render or Capacitor"
+  lane :beta do
+    project = File.join(ROOT, "apps/ios/AplimeNative.xcodeproj")
+    bundle_id = get_info_plist_value(path: File.join(ROOT, "apps/ios/Generated/GoogleService-Info.plist"), key: "BUNDLE_ID")
+    api_key = app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"), issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_BASE64"), is_key_content_base64: true
+    )
+    create_keychain(name: "aplime-native-ci", password: ENV.fetch("KEYCHAIN_PASSWORD"), default_keychain: false, unlock: true, timeout: 3600, lock_when_sleeps: false)
+    begin
+      import_certificate(certificate_path: ENV.fetch("IOS_CERTIFICATE_PATH"), certificate_password: ENV.fetch("IOS_CERTIFICATE_PASSWORD"), keychain_name: "aplime-native-ci", keychain_password: ENV.fetch("KEYCHAIN_PASSWORD"))
+      install_provisioning_profile(path: ENV.fetch("IOS_PROFILE_PATH"))
+      update_code_signing_settings(
+        path: project, targets: ["AplimeNative"], build_configurations: ["Release"],
+        use_automatic_signing: false, team_id: ENV.fetch("APPLE_TEAM_ID"),
+        code_sign_identity: "Apple Distribution", sdk: "iphoneos*", profile_name: ENV.fetch("IOS_PROFILE_NAME")
+      )
+      build_app(project: project, scheme: "AplimeNative", configuration: "Release", export_method: "app-store",
+        output_directory: File.join(ROOT, "artifacts/ios-native"), buildlog_path: File.join(ROOT, "artifacts/ios-native/logs"),
+        export_options: { provisioningProfiles: { bundle_id => ENV.fetch("IOS_PROFILE_NAME") } })
+      upload_to_testflight(api_key: api_key, skip_waiting_for_build_processing: true, distribute_external: false)
+    ensure
+      delete_keychain(name: "aplime-native-ci")
+    end
+  end
+end
