@@ -68,6 +68,9 @@ def main():
         "CFBundleInfoDictionaryVersion": "6.0", "LSRequiresIPhoneOS": True,
         "UILaunchScreen": {}, "UIApplicationSupportsIndirectInputEvents": True,
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
+        # iPad multitasking requires all four orientations; keep the iPhone
+        # orientation policy separate from this device-specific override.
+        "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
         "CFBundleURLTypes": [{"CFBundleTypeRole": "Editor", "CFBundleURLSchemes": [firebase["REVERSED_CLIENT_ID"]]}],
         "FirebaseAppDelegateProxyEnabled": False,
         "FirebaseMessagingAutoInitEnabled": False,

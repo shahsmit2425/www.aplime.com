@@ -1,3 +1,9 @@
+## 2026-12-01 — Fix native iPad orientation upload rejection
+
+The supplied GitHub log shows native archive/export succeeded, but Apple's upload validation rejected missing upside-down portrait support for iPad multitasking. The generated Info.plist now adds `UISupportedInterfaceOrientations~ipad` with all four orientations, retaining the existing three-orientation iPhone policy. The generated-plist regression check asserts both policies and that full-screen-only mode is not enabled. This is shared by all environments and requires no credential changes. Apple upload acceptance and device rotation still require a fresh build from the fixed commit; re-running the old commit will not include this fix.
+
+Local verification: six native configuration tests, typecheck, all 261 Node tests, and the website/admin build pass. No fresh Apple upload was performed locally.
+
 ## 2026-12-01 — SwiftUI becomes the automatic iOS release target
 
 At the user's request, the normal release now calls the reusable native workflow after validation/Render deployment whenever `IOS_RELEASES_ENABLED=true`, including native-only pushes. Simulator tests must pass before signing/upload. Existing bundle IDs, credentials, Render deployment and Android gating are preserved. Installing the processed TestFlight update is required to see SwiftUI; already-installed binaries cannot change from a Git push. Feature migration limitations remain documented in IOS_NATIVE.md.

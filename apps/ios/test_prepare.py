@@ -69,6 +69,15 @@ class NativeConfigurationTests(unittest.TestCase):
             self.assertEqual(config["environment"], "stagging")
             info = plistlib.loads((dest / "Info.plist").read_bytes())
             self.assertEqual(info["CFBundleVersion"], "12345")
+            self.assertEqual(set(info["UISupportedInterfaceOrientations~ipad"]), {
+                "UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown",
+                "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight",
+            })
+            self.assertEqual(set(info["UISupportedInterfaceOrientations"]), {
+                "UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft",
+                "UIInterfaceOrientationLandscapeRight",
+            })
+            self.assertFalse(info.get("UIRequiresFullScreen", False))
             self.assertEqual(info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], ["unit-test"])
             self.assertIn("com.aplime.app.stagging", (dest / "App.xcconfig").read_text())
             self.assertFalse(info["FirebaseMessagingAutoInitEnabled"])
