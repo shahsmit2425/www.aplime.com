@@ -1,18 +1,6 @@
 import SwiftUI
 import FirebaseAuth
 
-struct WebsiteLink: View {
-    @EnvironmentObject private var session: SessionStore
-    let title: String
-    let path: String
-    var icon = "arrow.up.right.square"
-    var body: some View {
-        Link(destination: session.api.config.website(path)) {
-            Label(title + " · Website", systemImage: icon)
-        }
-    }
-}
-
 struct SignInView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var email = ""
@@ -36,8 +24,8 @@ struct SignInView: View {
                     Button("Forgot password?") { Task { await session.resetPassword(email: email) } }.disabled(email.isEmpty || session.busy)
                 }
                 Section {
-                    WebsiteLink(title: "Create an account", path: "register", icon: "person.badge.plus")
-                } footer: { Text("Account creation opens the Aplime website. Return here to sign in after verifying your email.") }
+                    NavigationLink("Create an account") { NativeRegistrationView() }
+                }
                 if session.busy { ProgressView() }
             }
             .navigationTitle("Welcome")
@@ -90,8 +78,9 @@ struct AccountSetupView: View {
 struct MainTabs: View {
     var body: some View {
         TabView {
-            ProjectsView().tabItem { Label("Projects", systemImage: "briefcase") }
-            ChatsView().tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
+            ProjectsView().tabItem { Label("Dashboard", systemImage: "house") }
+            NativeScheduleView().tabItem { Label("Schedule", systemImage: "calendar") }
+            ChatsView().tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
             ProfileView().tabItem { Label("Account", systemImage: "person.crop.circle") }
         }
     }
@@ -124,11 +113,15 @@ struct ProjectsView: View {
                     ContentUnavailableView("No projects yet", systemImage: "briefcase", description: Text("Your projects will appear here when available."))
                 }
             }
-            .navigationTitle("Projects")
+            .navigationTitle("Dashboard")
+            .listRowSeparator(.hidden)
+            .scrollContentBackground(.hidden)
+            .background(Color(.systemGroupedBackground))
             .refreshable { await session.refresh() }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { NavigationLink { ProfessionalsView() } label: { Label("Find pros", systemImage: "person.2") } }
                 if session.workspace?.user.role == "customer" {
-                    WebsiteLink(title: "Post project", path: "projects/new", icon: "plus")
+                    ToolbarItem(placement: .topBarTrailing) { NavigationLink { PostProjectView() } label: { Label("Post project", systemImage: "plus") } }
                 }
             }
         }
@@ -141,13 +134,20 @@ struct ProjectsView: View {
                         ProjectDetailView(project: project)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "briefcase.fill").foregroundStyle(.blue).frame(width: 34)
+                            if let photo = session.workspace?.uploads.first(where: { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }) {
+                                ProjectPhotoView(file: photo).frame(width: 76, height: 76).clipped().clipShape(RoundedRectangle(cornerRadius: 12))
+                            } else {
+                                Image(systemName: "briefcase.fill").foregroundStyle(.blue).frame(width: 76, height: 76).background(Color.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                            }
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(project.title).font(.headline).lineLimit(2)
                                 Text(project.category + " · " + project.zip).font(.subheadline).foregroundStyle(.secondary)
                                 Text(project.statusLabel).font(.caption.weight(.semibold)).foregroundStyle(.blue)
                             }.padding(.vertical, 6)
                         }
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.blue.opacity(0.15)))
                     }
                 }
             }
@@ -158,26 +158,34 @@ struct ProjectsView: View {
 struct ProjectDetailView: View {
     @EnvironmentObject private var session: SessionStore
     let project: Project
+    private var current: Project { session.workspace?.projects.first(where: { $0.id == project.id }) ?? project }
     var body: some View {
         List {
             Section {
-                Text(project.title).font(.title2.bold())
-                Text(project.statusLabel).foregroundStyle(.blue)
-                Text(project.description)
+                Text(current.title).font(.title2.bold())
+                Text(current.statusLabel).foregroundStyle(.blue)
+                Text(current.description)
             }
             Section("Project details") {
                 LabeledContent("Service", value: project.category)
                 LabeledContent("ZIP code", value: project.zip)
                 LabeledContent("Property", value: project.propertyType.capitalized)
-                LabeledContent("Timing", value: project.urgency.replacingOccurrences(of: "_", with: " ").capitalized)
+                LabeledContent("Timing", value: current.urgency.replacingOccurrences(of: "_", with: " ").capitalized)
             }
             let files = (session.workspace?.uploads ?? []).filter { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }
             if !files.isEmpty {
                 Section("Project photos") { ForEach(files) { ProjectPhotoView(file: $0) } }
             }
-            Section {
-                WebsiteLink(title: "Manage project and estimates", path: "project/" + project.id)
-            } footer: { Text("Editing, estimates, reviews, scheduling and calls currently open on the website. You may need to sign in there.") }
+            ProjectManagement(project: current)
+            NativeEstimates(project: current)
+            Section("Professionals for this project") {
+                ForEach((session.workspace?.profiles ?? []).filter { pro in
+                    pro.id == current.proId || pro.matchedProjectIds?.contains(current.id) == true ||
+                    (session.workspace?.quotes ?? []).contains(where: { $0.projectId == current.id && $0.proId == pro.id })
+                }) { pro in
+                    NavigationLink { ProfessionalDetail(pro: pro) } label: { ProfessionalRow(pro: pro) }
+                }
+            }
         }
         .navigationTitle("Project").navigationBarTitleDisplayMode(.inline)
     }
@@ -237,11 +245,11 @@ struct ChatsView: View {
                     }
                 }
                 if session.discussions.isEmpty {
-                    ContentUnavailableView("No conversations yet", systemImage: "bubble.left.and.bubble.right", description: Text("Start a conversation from a project on the website. Your messages will appear here."))
+                    ContentUnavailableView("No conversations yet", systemImage: "bubble.left.and.bubble.right", description: Text("Open a professional's profile and choose a project to start a conversation."))
                 }
             }
             .listStyle(.plain).searchable(text: $search)
-            .navigationTitle("Chats")
+            .navigationTitle("Messages")
             .refreshable { await session.refresh() }
         }
     }
@@ -261,17 +269,17 @@ struct ProfileView: View {
                 Section("Notifications") {
                     Button { Task { await session.enableNotifications() } } label: { Label("Enable push notifications", systemImage: "bell.badge") }.disabled(session.busy)
                 }
-                Section("Continue on the website") {
-                    WebsiteLink(title: "Schedule", path: "schedule", icon: "calendar")
-                    WebsiteLink(title: "Account settings", path: "settings", icon: "gearshape")
+                Section("Your account") {
+                    NavigationLink { NativeSettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     if session.workspace?.user.role == "pro" {
-                        WebsiteLink(title: "My business", path: "profile", icon: "building.2")
-                        WebsiteLink(title: "Subscription", path: "subscription", icon: "creditcard")
-                    } else { WebsiteLink(title: "Saved professionals", path: "saved", icon: "heart") }
-                    WebsiteLink(title: "Help and support", path: "messages/new-support", icon: "questionmark.circle")
+                        if let pro = session.workspace?.profiles?.first(where: { $0.id == session.workspace?.user.id }) {
+                            NavigationLink { ProfessionalDetail(pro: pro) } label: { Label("My business", systemImage: "building.2") }
+                        }
+                        NavigationLink { NativeSubscriptionView() } label: { Label("Subscription", systemImage: "creditcard") }
+                    } else { NavigationLink { ProfessionalsView(savedOnly: true) } label: { Label("Saved pros", systemImage: "heart") } }
+                    NavigationLink { NativeSupportView() } label: { Label("Help & support", systemImage: "questionmark.circle") }
                 }
                 Section {
-                    Text("Website links open in your browser and may require a separate sign-in.").font(.footnote).foregroundStyle(.secondary)
                     Text("SwiftUI · Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("Sign out", role: .destructive) { confirmSignOut = true }.disabled(session.busy)

@@ -1,13 +1,20 @@
 import Foundation
 
 struct Account: Decodable {
+    struct Settings: Decodable { let emailAlerts: Bool? }
     let id: String
     let name: String
     let email: String
     let role: String
+    let settings: Settings?
 }
 
 struct Project: Decodable, Identifiable {
+    let version: Int?
+    let customerId: String?
+    let proId: String?
+    let budgetMin: Int?
+    let budgetMax: Int?
     let id: String
     let title: String
     let description: String
@@ -28,6 +35,47 @@ struct Workspace: Decodable {
     let projects: [Project]
     let leads: [Project]
     let uploads: [ProjectFile]
+    let profiles: [Professional]?
+    let saved: [String]?
+    let quotes: [Estimate]?
+    let tickets: [SupportTicket]?
+}
+
+struct Professional: Decodable, Identifiable {
+    struct Photo: Decodable, Identifiable { let id: String; let slot: String; let url: String }
+    let id: String
+    let business: String
+    let category: String
+    let bio: String
+    let zip: String
+    let rate: Double
+    let rating: Double
+    let reviewCount: Int
+    let verified: Bool
+    let images: [Photo]?
+    let matchedProjectIds: [String]?
+}
+
+struct Estimate: Decodable, Identifiable {
+    let id: String
+    let projectId: String
+    let proId: String
+    let revision: Int
+    let amount: Int?
+    let description: String
+    let exclusions: String
+    let timeline: String
+    let status: String
+}
+
+struct SupportTicket: Decodable, Identifiable {
+    let id: String; let subject: String; let body: String; let status: String; let resolution: String?
+}
+
+struct Meeting: Decodable, Identifiable {
+    let id: String; let projectId: String; let title: String; let business: String
+    let startsAt: String; let mode: String; let status: String; let version: Int
+    let customerId: String; let proId: String
 }
 
 struct ProjectFile: Decodable, Identifiable {

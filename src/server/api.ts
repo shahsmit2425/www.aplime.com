@@ -5,6 +5,7 @@ import { checkAuthenticatedLimit } from "./abuse-limits.js";
 import { reviewImages } from "./review-images.js";
 import { pushRouter } from "./push.js";
 import { projectContacts } from "./project-contacts.js";
+import { categories, questionsFor } from "../shared/service-questionnaires.js";
 import { contactInput } from "../shared/project-contact.js";
 import {
   reviewInput,
@@ -274,6 +275,10 @@ api.use("/support", supportRouter(false));
 api.get("/workspace", async (q, r) =>
   r.json(await workspace((q as AuthRequest).account)),
 );
+// Native intake uses the same service questions as the website and validator.
+api.get("/project-form", (_req, res) => {
+  res.json(categories.map((category) => ({ category, questions: questionsFor(category) })));
+});
 api.get("/locations/autocomplete", async (req, res) => {
   const q = z
     .object({

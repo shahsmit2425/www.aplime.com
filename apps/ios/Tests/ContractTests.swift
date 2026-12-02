@@ -2,6 +2,20 @@ import XCTest
 @testable import AplimeNative
 
 final class ContractTests: XCTestCase {
+    func testNativeAddressSuggestionsMatchAPIPayload() throws {
+        let data = Data(#"[{"placeId":"address-id","address":"123 Example Street, NJ"}]"#.utf8)
+        let suggestions = try JSONDecoder().decode([AddressSuggestion].self, from: data)
+        XCTAssertEqual(suggestions.first?.label, "123 Example Street, NJ")
+    }
+
+    func testWorkspaceLoadsBusinessImagesAndEstimates() throws {
+        let json = #"{"user":{"id":"u","name":"Test","email":"test@example.invalid","role":"customer","settings":{"emailAlerts":false}},"projects":[],"leads":[],"uploads":[],"saved":["pro"],"profiles":[{"id":"pro","business":"Test business","category":"Plumbing","bio":"Description","zip":"08859","rate":50,"rating":4.5,"reviewCount":2,"verified":true,"images":[{"id":"photo","slot":"logo","url":"https://example.invalid/photo"}]}],"quotes":[{"id":"q","projectId":"p","proId":"pro","revision":1,"amount":null,"description":"Assess first","exclusions":"","timeline":"","status":"pending"}]}"#
+        let workspace = try JSONDecoder().decode(Workspace.self, from: Data(json.utf8))
+        XCTAssertEqual(workspace.profiles?.first?.images?.first?.slot, "logo")
+        XCTAssertEqual(workspace.user.settings?.emailAlerts, false)
+        XCTAssertNil(workspace.quotes?.first?.amount)
+    }
+
     func testStartupDecodesPlainStringURLsFromGeneratedPlistFormat() throws {
         for format in [PropertyListSerialization.PropertyListFormat.xml, .binary] {
             let bytes = try PropertyListSerialization.data(fromPropertyList: [

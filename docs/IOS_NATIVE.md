@@ -4,9 +4,15 @@ The normal iOS release now builds `apps/ios`, using the existing API, database, 
 
 ## Native screens and remaining migration
 
-SwiftUI implements email/Google sign-in, verification checks, account-role setup, project lists/details/photos, text conversations with pagination and project context, account navigation, an offline indicator and push registration. There is no persistent offline message queue. Opening a push refreshes authorized lists; specific notification routing is not implemented yet.
+The native app now uses the website's Dashboard, Schedule, Messages and Account vocabulary. Dashboard project rows show real project thumbnails, status and service/location. Professional profiles show logos, ratings, identity-verification labels and portfolio photos. Missing photos have an explicit placeholder rather than invented imagery.
 
-Project creation/editing, professional matching, estimates, reviews, scheduling/video calls, business/subscription settings, saved professionals, account settings and registration currently open clearly labeled website links. Native Firebase and browser sessions are separate, so those links may require website sign-in. This is not full native feature parity yet.
+Native flows: email/Google sign-in and email registration; posting projects with the shared service questions and explicit phone-sharing consent; editing title/details/timing; changing phone-sharing preference; pause/resume/cancel for open customer projects; reading/accepting/declining estimates; browsing/saving professionals; starting project conversations; paginated text messaging; account name/email-alert settings; support requests/history; schedule listing; membership status and secure Stripe billing portal.
+
+The authenticated GET /api/project-form endpoint exposes the same questionnaires used by the website and server validator. Deploy the matching API before installing this app revision (the normal release workflow already orders backend deployment before iOS). This needs no migration or new environment variables.
+
+Still incomplete: native photo uploads and review submission/replies, submitting pro estimates, full business onboarding/editing and verification, membership enrollment/plan changes, scheduling/confirming/rescheduling/joining video calls, full project lifecycle controls, deletion/export and per-category notification settings. Schedule currently lists meetings only. Existing membership management opens Stripe for payment details; it does not redirect users to a duplicate Aplime page. Do not call this full feature parity. The UI no longer sends core screen navigation to the website, but removing those shortcuts does not mean these remaining features have been implemented.
+
+There is no persistent offline send queue; push opens the app and refreshes authorized lists rather than routing to a specific notification.
 
 ## Push code and install the SwiftUI build
 
@@ -14,7 +20,7 @@ Project creation/editing, professional matching, estimates, reviews, scheduling/
 2. Commit/push to `development`, or promote normally to `stagging` / `main`. **Validate and deploy matching environment** now calls **Native iOS SwiftUI** after validation and Render deployment succeed. Every enabled release builds iOS, including native-only changes.
 3. The native workflow validates environment/Firebase identity, generates the Xcode project, runs iPhone simulator XCTest, then archives/signs/uploads to TestFlight. Build or test failures prevent upload. There is no automatic fallback to the Capacitor app.
 4. Wait for App Store Connect processing and add the build to an internal testing group if needed. On the iPhone, open **TestFlight → the matching Aplime app → Update**, then open Aplime. Pushing code or deploying Render does not replace an already-installed app binary.
-5. Sign in again if needed. The app opens native SwiftUI screens. Unmigrated flows still open the website as described above.
+5. Sign in again if needed. The app opens native SwiftUI screens. See the remaining migration list above for unavailable native actions.
 
 Because the bundle ID is unchanged, the native build replaces that environment's existing Capacitor app on the phone. Development and stagging remain separate installations. Do not delete or recreate Apple/Firebase app records.
 
