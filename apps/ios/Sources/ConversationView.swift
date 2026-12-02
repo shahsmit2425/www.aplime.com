@@ -13,7 +13,8 @@ struct ConversationView: View {
     @State private var error: String?
     @State private var scrollRequest = 0
     @State private var selectedProject = ""
-    @State private var noticesAcknowledged = false
+    @State private var acknowledged: Set<String> = []
+    private var current: Discussion { session.discussions.first { $0.id == thread.id } ?? thread }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -27,7 +28,7 @@ struct ConversationView: View {
                             if mine { Spacer(minLength: 40) }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(message.body).textSelection(.enabled)
-                                Text(message.created_at.prefix(16).replacingOccurrences(of: "T", with: " ")).font(.caption2).foregroundStyle(.secondary)
+                                Text(nativeDate(message.created_at)).font(.caption2).foregroundStyle(.secondary)
                             }
                             .padding(12)
                             .background(mine ? Color.blue.opacity(0.13) : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
@@ -43,9 +44,22 @@ struct ConversationView: View {
         }
         .navigationTitle(thread.name(for: session.workspace?.user.role ?? "customer"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if let proID = thread.pro_id {
+                        NavigationLink("Schedule call", destination: NativeCallBooking(projectID: selectedProject.isEmpty ? thread.project_id : selectedProject, proID: proID))
+                    }
+                    if let project = ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == (selectedProject.isEmpty ? thread.project_id : selectedProject) }) {
+                        NavigationLink("Project details", destination: ProjectDetailView(project: project))
+                    }
+                    NavigationLink("Report or block account", destination: NativeConversationSafety(thread: thread))
+                } label: { Label("Conversation actions", systemImage: "ellipsis.circle") }
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if let projects = thread.projects, projects.count > 1 {
+                if let projects = current.projects, projects.count > 1 {
                     Picker("Message about project", selection: $selectedProject) {
                         ForEach(projects) { Text($0.title).tag($0.id) }
                     }.disabled(sending)
@@ -54,7 +68,7 @@ struct ConversationView: View {
                     Text(error).font(.footnote).foregroundStyle(.red)
                     Button("Retry loading messages") { Task { await load() } }
                 }
-                if thread.read_only == true { Text("This conversation is read-only.").font(.footnote) }
+                if current.read_only == true { Text("This conversation is read-only.").font(.footnote) }
                 else {
                     HStack(alignment: .bottom) {
                         TextField("Message", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder).disabled(sending)
@@ -95,9 +109,10 @@ struct ConversationView: View {
             error = nil
             // Mark only notification IDs actually fetched with the thread, never
             // acknowledge unseen notifications arriving while this screen is open.
-            if !older && !noticesAcknowledged && !thread.unread_notice_ids.isEmpty {
-                let _: OKResponse = try await session.api.request("discussions/\(thread.id)/read", method: "POST", body: ["noticeIds": thread.unread_notice_ids])
-                noticesAcknowledged = true
+            let unread = current.unread_notice_ids.filter { !acknowledged.contains($0) }
+            if !older && !unread.isEmpty {
+                let _: OKResponse = try await session.api.request("discussions/\(thread.id)/read", method: "POST", body: ["noticeIds": unread])
+                acknowledged.formUnion(unread)
             }
         } catch is CancellationError { }
         catch { self.error = error.localizedDescription }
@@ -119,5 +134,17 @@ struct ConversationView: View {
             scrollRequest += 1
         } catch is CancellationError { }
         catch { self.error = error.localizedDescription }
+    }
+}
+
+struct NativeConversationSafety: View {
+    @EnvironmentObject private var session: SessionStore
+    let thread: Discussion
+    var body: some View {
+        Form {
+            if let id = session.workspace?.user.role == "pro" ? thread.customer_id : thread.pro_id {
+                NativeSafetyActions(otherID: id)
+            }
+        }.navigationTitle("Conversation safety").nativeErrors()
     }
 }

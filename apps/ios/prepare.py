@@ -74,6 +74,9 @@ def main():
         # orientation policy separate from this device-specific override.
         "UISupportedInterfaceOrientations~ipad": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
         "CFBundleURLTypes": [{"CFBundleTypeRole": "Editor", "CFBundleURLSchemes": [firebase["REVERSED_CLIENT_ID"]]}],
+        "UIBackgroundModes": ["audio"],
+        "NSCameraUsageDescription": "Use your camera for project video estimates.",
+        "NSMicrophoneUsageDescription": "Use your microphone for project audio and video calls.",
         "FirebaseAppDelegateProxyEnabled": False,
         "FirebaseMessagingAutoInitEnabled": False,
     }

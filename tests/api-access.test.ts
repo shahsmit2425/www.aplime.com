@@ -103,3 +103,16 @@ test("public config exposes no admin allowlist or server credentials", async () 
     "projectId",
   ]);
 });
+
+
+test("anonymous native intake exposes shared metadata while publishing stays protected", async () => {
+  const { categories, questionsFor } = await import("../src/shared/service-questionnaires.js");
+  const result = await fetch(base + "/api/intake/form");
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), categories.map(category => ({ category, questions: questionsFor(category) })));
+  assert.match(result.headers.get("cache-control") || "", /public/);
+  for (const [path, method] of [["/projects", "POST"], ["/project-draft", "PUT"], ["/business-form", "GET"]]) {
+    const denied = await fetch(base + "/api" + path, { method });
+    assert.equal(denied.status, 401, path);
+  }
+});

@@ -7,6 +7,13 @@ import UserNotifications
 
 @MainActor
 final class SessionStore: ObservableObject {
+    struct PendingIntake {
+        var ownerID: String?
+        let createdAt = Date()
+        let payload: [String: JSONValue]
+        let photos: [Data]
+    }
+    var pendingIntake: PendingIntake?
     @Published var signedIn = false
     @Published var verified = false
     @Published var needsAccount = false
@@ -28,6 +35,10 @@ final class SessionStore: ObservableObject {
         authListener = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             Task { @MainActor in
                 guard let self else { return }
+                if let pending = self.pendingIntake {
+                    if pending.createdAt < Date().addingTimeInterval(-86400) || (pending.ownerID != nil && pending.ownerID != user?.uid) { self.pendingIntake = nil }
+                    else if let id = user?.uid { self.pendingIntake?.ownerID = id }
+                }
                 self.refreshTask?.cancel()
                 self.epoch = UUID()
                 self.refreshID = nil
@@ -80,6 +91,47 @@ final class SessionStore: ObservableObject {
             try await Auth.auth().sendPasswordReset(withEmail: email.trimmingCharacters(in: .whitespacesAndNewlines))
             notice = "If an account exists for that email, check your inbox for a reset link."
         }
+    }
+
+    func reauthenticate(password: String) async throws {
+        guard let user = Auth.auth().currentUser else { throw APIError(status: 401, message: "Sign in again.") }
+        if user.providerData.contains(where: { $0.providerID == "password" }) {
+            let credential = EmailAuthProvider.credential(withEmail: user.email ?? "", password: password)
+            _ = try await user.reauthenticate(with: credential)
+        } else {
+            guard let clientID = FirebaseApp.app()?.options.clientID,
+                  let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }),
+                  var root = scene.windows.first(where: \.isKeyWindow)?.rootViewController else { throw APIError(status: 0, message: "Google sign-in is unavailable.") }
+            while let presented = root.presentedViewController { root = presented }
+            GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
+            let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: root)
+            guard let token = result.user.idToken?.tokenString else { throw APIError(status: 401, message: "Sign-in was not completed.") }
+            _ = try await user.reauthenticate(with: GoogleAuthProvider.credential(withIDToken: token, accessToken: result.user.accessToken.tokenString))
+        }
+        _ = try await user.getIDToken(forcingRefresh: true)
+    }
+
+    func detachPushBeforeRevocation() async throws {
+        // Remove this installation while the bearer token still works. Revoking
+        // authentication alone does not invalidate an FCM registration token.
+        Messaging.messaging().isAutoInitEnabled = false
+        if let token = Messaging.messaging().fcmToken {
+            let _: OKResponse = try await api.request("push/devices/remove", method: "POST", body: ["token": token])
+            try await Messaging.messaging().deleteToken()
+        }
+        UIApplication.shared.unregisterForRemoteNotifications()
+    }
+
+    // Called only after the server has deleted/revoked this account's sessions.
+    func endRevokedSession() throws {
+        signingOut = true
+        defer { signingOut = false }
+        Messaging.messaging().isAutoInitEnabled = false
+        UIApplication.shared.unregisterForRemoteNotifications()
+        try Auth.auth().signOut()
+        GIDSignIn.sharedInstance.signOut()
+        workspace = nil; discussions = []; signedIn = false
+        signingOut = false
     }
 
     func checkVerification() async {

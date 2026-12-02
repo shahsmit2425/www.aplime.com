@@ -2,6 +2,41 @@ import XCTest
 @testable import AplimeNative
 
 final class ContractTests: XCTestCase {
+    func testMoneyEntryDoesNotSilentlyRoundInvalidAmounts() {
+        XCTAssertEqual(cents("12.34"), 1234)
+        XCTAssertEqual(cents("0"), 0)
+        XCTAssertNil(cents("-5"))
+        XCTAssertNil(cents("12.345"))
+        XCTAssertNil(cents("100001"))
+        XCTAssertNil(cents("not money"))
+        XCTAssertNil(cents("12abc"))
+        XCTAssertNil(cents("1e2"))
+    }
+
+    func testNativeContractsDecodeBusinessHoursBillingAndSupport() throws {
+        let billing = Data(#"{"status":"active","cancelAtPeriodEnd":false,"canManage":true,"canEnroll":false,"canChange":true,"plans":[{"id":"monthly","label":"Monthly","amount":4000,"months":1}],"currentPlan":null,"periodEnd":null,"pendingChange":null,"pricingProblem":null}"#.utf8)
+        let membership = try JSONDecoder().decode(NativeSubscriptionView.Billing.self, from: billing)
+        XCTAssertEqual(membership.plans.first?.amount, 4000)
+        XCTAssertFalse(membership.canStartCheckout)
+        // Eligibility alone must never offer a second checkout to an active member.
+        let eligibleActive = Data(String(decoding: billing, as: UTF8.self).replacingOccurrences(of: "\"canEnroll\":false", with: "\"canEnroll\":true").utf8)
+        XCTAssertFalse(try JSONDecoder().decode(NativeSubscriptionView.Billing.self, from: eligibleActive).canStartCheckout)
+        let support = Data(#"{"ticket":{"subject":"Help","body":"Please help","status":"open","resolution":null,"unreadNoticeIds":[]},"messages":[{"id":"m","body":"We can help","senderName":"Support","senderRole":"admin","createdAt":"2026-12-02T00:00:00.000Z"}],"total":1}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(NativeSupportConversation.Page.self, from: support).messages.first?.senderRole, "admin")
+        let details = Data(#"{"phone":"+12025550123","yearsExperience":10,"unknownFutureField":{"enabled":true}}"#.utf8)
+        let value = try JSONDecoder().decode([String: JSONValue].self, from: details)
+        XCTAssertEqual(value["phone"]?.text, "+12025550123")
+        let roundTrip = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(value))
+        if case .number(let years) = roundTrip["yearsExperience"] { XCTAssertEqual(years, 10) } else { XCTFail("Business values changed type") }
+    }
+
+    func testReviewPhotoContractDoesNotRequirePrivateProjectIdentifiers() throws {
+        let data = Data(#"{"id":"r","rating":5,"body":"Good work","reply":null,"reviewer":null,"createdAt":"2026-12-02T00:00:00.000Z","photos":[{"slot":1,"url":"https://example.invalid/photo"}]}"#.utf8)
+        let review = try JSONDecoder().decode(NativeReview.self, from: data)
+        XCTAssertNil(review.projectId)
+        XCTAssertEqual(review.photos?.first?.slot, 1)
+    }
+
     func testNativeAddressSuggestionsMatchAPIPayload() throws {
         let data = Data(#"[{"placeId":"address-id","address":"123 Example Street, NJ"}]"#.utf8)
         let suggestions = try JSONDecoder().decode([AddressSuggestion].self, from: data)

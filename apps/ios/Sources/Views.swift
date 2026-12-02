@@ -2,6 +2,7 @@ import SwiftUI
 import FirebaseAuth
 
 struct SignInView: View {
+    var allowProjectStart = true
     @EnvironmentObject private var session: SessionStore
     @State private var email = ""
     @State private var password = ""
@@ -25,6 +26,7 @@ struct SignInView: View {
                 }
                 Section {
                     NavigationLink("Create an account") { NativeRegistrationView() }
+                    if allowProjectStart { NavigationLink("Start a project — sign in before publishing", destination: PostProjectView()) }
                 }
                 if session.busy { ProgressView() }
             }
@@ -105,8 +107,9 @@ struct ProjectsView: View {
                     }
                 }
                 projectSection("Active projects", items: projects.filter(\.isActive))
-                if session.workspace?.user.role == "pro", status == "all" {
-                    projectSection("Available projects", items: session.workspace?.leads ?? [])
+                if session.workspace?.user.role == "pro" {
+                    Section { NavigationLink("My business setup", destination: NativeBusinessView()); NavigationLink("Subscription", destination: NativeSubscriptionView()) }
+                    projectSection("Available projects", items: (session.workspace?.leads ?? []).filter { status == "all" || $0.status == status })
                 }
                 projectSection("Past projects", items: projects.filter { !$0.isActive })
                 if projects.isEmpty && (session.workspace?.leads.isEmpty ?? true) {
@@ -114,13 +117,14 @@ struct ProjectsView: View {
                 }
             }
             .navigationTitle("Dashboard")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink { NativeNotifications() } label: { Label("Notifications", systemImage: "bell") } } }
             .listRowSeparator(.hidden)
             .scrollContentBackground(.hidden)
             .background(Color(.systemGroupedBackground))
             .refreshable { await session.refresh() }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { NavigationLink { ProfessionalsView() } label: { Label("Find pros", systemImage: "person.2") } }
                 if session.workspace?.user.role == "customer" {
+                    ToolbarItem(placement: .topBarLeading) { NavigationLink { ProfessionalsView() } label: { Label("Find pros", systemImage: "person.2") } }
                     ToolbarItem(placement: .topBarTrailing) { NavigationLink { PostProjectView() } label: { Label("Post project", systemImage: "plus") } }
                 }
             }
@@ -158,7 +162,7 @@ struct ProjectsView: View {
 struct ProjectDetailView: View {
     @EnvironmentObject private var session: SessionStore
     let project: Project
-    private var current: Project { session.workspace?.projects.first(where: { $0.id == project.id }) ?? project }
+    private var current: Project { ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == project.id }) ?? project }
     var body: some View {
         List {
             Section {
@@ -166,18 +170,20 @@ struct ProjectDetailView: View {
                 Text(current.statusLabel).foregroundStyle(.blue)
                 Text(current.description)
             }
-            Section("Project details") {
-                LabeledContent("Service", value: project.category)
-                LabeledContent("ZIP code", value: project.zip)
-                LabeledContent("Property", value: project.propertyType.capitalized)
-                LabeledContent("Timing", value: current.urgency.replacingOccurrences(of: "_", with: " ").capitalized)
-            }
-            let files = (session.workspace?.uploads ?? []).filter { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }
-            if !files.isEmpty {
-                Section("Project photos") { ForEach(files) { ProjectPhotoView(file: $0) } }
+            Section {
+                NavigationLink("Project details, photos and activity", destination: NativeProjectOverview(project: current))
+                NativeProjectContactView(project: current)
+                NativeProjectCommunication(project: current)
             }
             ProjectManagement(project: current)
             NativeEstimates(project: current)
+            if current.status == "completed" {
+                Section("Review") {
+                    if current.customerId == session.workspace?.user.id && !(session.workspace?.reviews ?? []).contains(where: { $0.projectId == current.id }) {
+                        NavigationLink("Review this completed project", destination: NativeReviewEditor(project: current))
+                    } else { NavigationLink("View reviews", destination: NativeReviewsView(proID: nil)) }
+                }
+            }
             Section("Professionals for this project") {
                 ForEach((session.workspace?.profiles ?? []).filter { pro in
                     pro.id == current.proId || pro.matchedProjectIds?.contains(current.id) == true ||
@@ -187,13 +193,15 @@ struct ProjectDetailView: View {
                 }
             }
         }
-        .navigationTitle("Project").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Project").navigationBarTitleDisplayMode(.inline).nativeErrors().refreshable { await session.refresh() }
     }
 }
 
 struct ProjectPhotoView: View {
     @EnvironmentObject private var session: SessionStore
     let file: ProjectFile
+    var expandable = false
+    @State private var expanded = false
     @State private var url: URL?
     @State private var error: String?
     @State private var attempt = 0
@@ -201,7 +209,10 @@ struct ProjectPhotoView: View {
         VStack(alignment: .leading) {
             if let url {
                 AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFit().frame(maxHeight: 280).accessibilityLabel(file.name) }
+                    if let image = phase.image {
+                        if expandable { Button { expanded = true } label: { image.resizable().scaledToFit().frame(maxHeight: 280) }.buttonStyle(.plain).accessibilityLabel("View " + file.name) }
+                        else { image.resizable().scaledToFit().frame(maxHeight: 280).accessibilityLabel(file.name) }
+                    }
                     else if phase.error != nil { Button("Reload photo") { attempt += 1 } }
                     else { ProgressView() }
                 }
@@ -210,6 +221,11 @@ struct ProjectPhotoView: View {
                 Button("Reload photo") { attempt += 1 }
             }
             else { ProgressView("Loading photo…") }
+        }.sheet(isPresented: $expanded) {
+            NavigationStack {
+                Group { if let url { NativeImageViewer(url: url) } }
+                    .navigationTitle("Project photo").toolbar { Button("Close") { expanded = false } }
+            }.environmentObject(session)
         }.task(id: attempt) {
             do {
                 error = nil
@@ -267,16 +283,18 @@ struct ProfileView: View {
                     Text(session.workspace?.user.role == "pro" ? "Professional account" : "Customer account")
                 }
                 Section("Notifications") {
+                    NavigationLink("Notifications", destination: NativeNotifications())
                     Button { Task { await session.enableNotifications() } } label: { Label("Enable push notifications", systemImage: "bell.badge") }.disabled(session.busy)
                 }
                 Section("Your account") {
                     NavigationLink { NativeSettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     if session.workspace?.user.role == "pro" {
-                        if let pro = session.workspace?.profiles?.first(where: { $0.id == session.workspace?.user.id }) {
-                            NavigationLink { ProfessionalDetail(pro: pro) } label: { Label("My business", systemImage: "building.2") }
-                        }
+                        NavigationLink { NativeBusinessView() } label: { Label("My business", systemImage: "building.2") }
+                        NavigationLink("Estimate history", destination: NativeEstimateHistory())
+                        NavigationLink("Reviews", destination: NativeReviewsView(proID: nil))
                         NavigationLink { NativeSubscriptionView() } label: { Label("Subscription", systemImage: "creditcard") }
                     } else { NavigationLink { ProfessionalsView(savedOnly: true) } label: { Label("Saved pros", systemImage: "heart") } }
+                    NavigationLink("Feedback", destination: NativeFeedback())
                     NavigationLink { NativeSupportView() } label: { Label("Help & support", systemImage: "questionmark.circle") }
                 }
                 Section {

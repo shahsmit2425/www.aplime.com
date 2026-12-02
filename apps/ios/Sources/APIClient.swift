@@ -23,25 +23,33 @@ final class APIClient {
     }
 
     func request<T: Decodable>(_ path: String, method: String = "GET",
-                               body: [String: Any]? = nil, query: [URLQueryItem] = []) async throws -> T {
-        guard let user = Auth.auth().currentUser else {
+                               body: [String: Any]? = nil, query: [URLQueryItem] = [],
+                               imageData: Data? = nil, anonymous: Bool = false) async throws -> T {
+        let publicRead = method == "GET" && ["intake/form", "intake/locations/autocomplete", "intake/locations/details", "intake/locations/zip"].contains(path)
+        guard !anonymous || (path == "feedback" && method == "POST") || publicRead else { throw URLError(.badURL) }
+        let user = Auth.auth().currentUser
+        guard anonymous || user != nil else {
             throw APIError(status: 401, message: "Please sign in again.")
         }
-        let uid = user.uid
-        let token = try await user.getIDToken()
+        let uid = user?.uid
+        let token = anonymous ? nil : try await user?.getIDToken()
         var components = URLComponents(url: config.apiURL.appendingPathComponent("api").appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         var request = URLRequest(url: components.url!)
         request.httpMethod = method
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+        if let imageData {
+            request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+            request.httpBody = imageData
+        }
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
-        guard Auth.auth().currentUser?.uid == uid else { throw CancellationError() }
+        guard anonymous || Auth.auth().currentUser?.uid == uid else { throw CancellationError() }
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         guard (200..<300).contains(http.statusCode) else {
             let server = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]

@@ -367,8 +367,10 @@ Development iOS uses `com.aplime.app.dev` (`iosAppId` in config/environments.jso
 
 GitHub development environment variables: `IOS_RELEASES_ENABLED=true` enables TestFlight after setup; keep `ANDROID_RELEASES_ENABLED=false`. The old `MOBILE_RELEASES_ENABLED` variable is no longer read and can be removed after this workflow is deployed. Never enable the iOS switch before this commit is pushed and signing secrets are configured. Existing `SITE_URL` and `API_URL` must point to development Render services. Signing secrets remain in GitHub, not Render.
 
-## Independent SwiftUI iOS pilot
+## Native SwiftUI iOS
 
 `apps/ios` uses the reusable `.github/workflows/ios-native.yml`, called by the normal release workflow when `IOS_RELEASES_ENABLED=true`. This replaces automatic Capacitor iOS releases; Android is unchanged. It reads existing variables `API_URL`, `SITE_URL` and secrets `GOOGLE_SERVICE_INFO_PLIST_BASE64`, `APPLE_TEAM_ID`. TestFlight uses the existing `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_BASE64`, `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROFILE_BASE64`, `IOS_PROFILE_NAME` and `KEYCHAIN_PASSWORD`. No new Render settings are required.
 
 The manual workflow accepts optional `build_number` and `upload_testflight` (default false). Blank build numbers use the caller run number multiplied by 100 plus the attempt. Standalone manual uploads should override with an unused higher TestFlight build number. `GITHUB_REF_NAME` selects `config/environments.json`; local preparation uses `IOS_BRANCH` when absent. Generated files contain public Firebase/API/site values only. `IOS_RELEASES_ENABLED` controls automatic SwiftUI releases; standalone manual uploads use the explicit checkbox. See [IOS_NATIVE.md](IOS_NATIVE.md).
+
+Native workflow expansion adds Daily's iOS Swift package and generated camera/microphone permission descriptions plus `UIBackgroundModes=audio`. These are app-build configuration, not Render variables. Native calls use the existing server-side `DAILY_API_KEY`; never add that key to GitHub app configuration or the iOS bundle. Existing Firebase, Apple signing, API/site origins and per-environment identifiers remain unchanged. Swift packages are resolved by Xcode; this change does not require Capacitor sync.

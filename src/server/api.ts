@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { projectCapabilities } from "../shared/project-capabilities.js";
 import { assertNotPaused } from "./platform-settings.js";
 import { publicFeedback } from "./feedback.js";
 import { checkAuthenticatedLimit } from "./abuse-limits.js";
@@ -36,7 +37,7 @@ import { adminConsole } from "./admin-console.js";
 import { supportRouter } from "./support.js";
 import { preferencesSchema } from "../shared/preferences.js";
 import { hasBusinessBranding } from "../shared/business-images.js";
-import { liveContactKeys } from "../shared/business.js";
+import { liveContactKeys, businessFields } from "../shared/business.js";
 import {
   recordProjectActivity,
   readProjectActivity,
@@ -121,6 +122,12 @@ api.use("/feedback", publicFeedback);
 api.use(publicBusinessImages);
 api.use("/intake/locations", publicIntake);
 api.get("/config", (_q, r) => r.json(publicConfig));
+// Public, static questionnaire metadata only. Anonymous address lookups retain
+// their existing quotas; publishing and image uploads still require an account.
+api.get("/intake/form", (_q, r) => {
+  r.set("Cache-Control", "public, max-age=3600");
+  r.json(categories.map((category) => ({ category, questions: questionsFor(category) })));
+});
 const PUBLIC_PROFILE_TTL_MS = 30_000;
 const publicProfileMemo = new Map<
   string,
@@ -272,13 +279,16 @@ api.use(reviewImages);
 api.use(projectContacts);
 api.use("/subscription", subscriptions);
 api.use("/support", supportRouter(false));
-api.get("/workspace", async (q, r) =>
-  r.json(await workspace((q as AuthRequest).account)),
-);
+api.get("/workspace", async (q, r) => {
+  const result = await workspace((q as AuthRequest).account);
+  const decorate = (project: Project) => ({ ...project, allowedActions: projectCapabilities(project, result.user) });
+  r.json({ ...result, projects: result.projects.map(decorate), leads: result.leads.map(decorate) });
+});
 // Native intake uses the same service questions as the website and validator.
 api.get("/project-form", (_req, res) => {
   res.json(categories.map((category) => ({ category, questions: questionsFor(category) })));
 });
+api.get("/business-form", (_req, res) => res.json({ categories, fields: businessFields }));
 api.get("/locations/autocomplete", async (req, res) => {
   const q = z
     .object({

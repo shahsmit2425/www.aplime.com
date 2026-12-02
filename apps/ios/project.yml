@@ -9,6 +9,9 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 packages:
+  Daily:
+    url: https://github.com/daily-co/daily-client-ios
+    exactVersion: 0.41.0
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk
     exactVersion: 12.19.3
@@ -39,6 +42,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         OTHER_LDFLAGS: "$(inherited) -ObjC"
     dependencies:
+      - package: Daily
+        product: Daily
       - package: Firebase
         product: FirebaseAuth
       - package: Firebase

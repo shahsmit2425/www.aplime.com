@@ -85,6 +85,9 @@ class NativeConfigurationTests(unittest.TestCase):
             self.assertEqual(info["CFBundleURLTypes"][0]["CFBundleURLSchemes"], ["unit-test"])
             self.assertIn("com.aplime.app.stagging", (dest / "App.xcconfig").read_text())
             self.assertFalse(info["FirebaseMessagingAutoInitEnabled"])
+            self.assertTrue(info["NSCameraUsageDescription"])
+            self.assertTrue(info["NSMicrophoneUsageDescription"])
+            self.assertEqual(info["UIBackgroundModes"], ["audio"])
             self.assertTrue((dest / "Assets.xcassets/AppIcon.appiconset/Contents.json").exists())
 
 

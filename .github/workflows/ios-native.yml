@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       upload_testflight:
-        description: Upload this pilot to TestFlight after simulator tests pass
+        description: Upload the native app to TestFlight after simulator tests pass
         type: boolean
         default: false
       build_number:
@@ -98,7 +98,7 @@ jobs:
           printf '%s' "$PROFILE" | base64 --decode > "$RUNNER_TEMP/native-distribution.mobileprovision"
           echo "IOS_CERTIFICATE_PATH=$RUNNER_TEMP/native-distribution.p12" >> "$GITHUB_ENV"
           echo "IOS_PROFILE_PATH=$RUNNER_TEMP/native-distribution.mobileprovision" >> "$GITHUB_ENV"
-      - name: Upload native pilot to TestFlight
+      - name: Upload native app to TestFlight
         if: inputs.upload_testflight
         working-directory: apps/ios
         env:

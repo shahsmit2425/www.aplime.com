@@ -1,7 +1,7 @@
 import Foundation
 
 struct Account: Decodable {
-    struct Settings: Decodable { let emailAlerts: Bool? }
+    struct Settings: Decodable { let emailAlerts: Bool?; let emailCategories: [String: Bool]? }
     let id: String
     let name: String
     let email: String
@@ -10,6 +10,17 @@ struct Account: Decodable {
 }
 
 struct Project: Decodable, Identifiable {
+    let allowedActions: [String]?
+    let intake: [String: String]?
+    let address: String?
+    let placeId: String?
+    let addressUnit: String?
+    let proposedAt: String?
+    let proposedBy: String?
+    let cancellationRequestId: String?
+    let cancellationReason: String?
+    let pauseReason: String?
+    let awardAccepted: Bool?
     let version: Int?
     let customerId: String?
     let proId: String?
@@ -39,9 +50,28 @@ struct Workspace: Decodable {
     let saved: [String]?
     let quotes: [Estimate]?
     let tickets: [SupportTicket]?
+    let reviews: [NativeReview]?
+    let notices: [NativeNotice]?
+    let blocked: [String]?
+    let discoveryRequirements: [String]?
+    let membershipActive: Bool?
+    let discoveryMode: String?
 }
 
 struct Professional: Decodable, Identifiable {
+    struct Hours: Codable { var start: String; var end: String }
+    let details: [String: JSONValue]?
+    let serviceCategories: [String]?
+    let weeklyHours: [String: Hours]?
+    let timeZone: String?
+    let available: Bool?
+    let availability: [String]?
+    let serviceRadiusMiles: Int?
+    let address: String?
+    let placeId: String?
+    let reviewStatus: String?
+    let reviewNote: String?
+    let suspensionNote: String?
     struct Photo: Decodable, Identifiable { let id: String; let slot: String; let url: String }
     let id: String
     let business: String
@@ -54,9 +84,16 @@ struct Professional: Decodable, Identifiable {
     let verified: Bool
     let images: [Photo]?
     let matchedProjectIds: [String]?
+    let discoverable: Bool?
 }
 
 struct Estimate: Decodable, Identifiable {
+    let projectTitle: String?
+    let laborAmount: Int?
+    let materialsAmount: Int?
+    let estimatedDays: Int?
+    let expiresAt: String?
+    let assessmentRequired: Bool?
     let id: String
     let projectId: String
     let proId: String
@@ -73,12 +110,14 @@ struct SupportTicket: Decodable, Identifiable {
 }
 
 struct Meeting: Decodable, Identifiable {
+    let proposedAt: String?; let proposedBy: String?; let instant: Bool?
     let id: String; let projectId: String; let title: String; let business: String
     let startsAt: String; let mode: String; let status: String; let version: Int
     let customerId: String; let proId: String
 }
 
 struct ProjectFile: Decodable, Identifiable {
+    let userId: String?
     let id: String
     let projectId: String
     let name: String
@@ -95,6 +134,9 @@ struct ChatMessage: Decodable, Identifiable {
 }
 
 struct Discussion: Decodable, Identifiable {
+    let customer_id: String?
+    let aliases: [String]?
+    let pro_id: String?
     struct Context: Decodable, Identifiable {
         let id: String
         let title: String
@@ -120,6 +162,64 @@ struct MessageHistory: Decodable {
 struct OKResponse: Decodable { let ok: Bool }
 struct EmptyResponse: Decodable {}
 struct FileResponse: Decodable { let url: String }
+
+struct NativeNotice: Decodable, Identifiable {
+    let id: String; let title: String; let body: String; let read: Bool
+    let targetPage: String; let targetId: String?; let createdAt: String
+}
+struct NativeReview: Decodable, Identifiable {
+    let id: String; let projectId: String?; let proId: String?; let rating: Int
+    let body: String; let reply: String?; let reviewer: String?; let createdAt: String
+    let photos: [ReviewPhoto]?
+}
+struct ReviewPhoto: Decodable, Identifiable {
+    let slot: Int; let url: String
+    var id: Int { slot }
+}
+
+// Preserves optional business details/export data without coercing numbers to strings.
+enum JSONValue: Codable {
+    case string(String), number(Double), bool(Bool), array([JSONValue]), object([String: JSONValue]), null
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
+        else if let v = try? c.decode(String.self) { self = .string(v) }
+        else if let v = try? c.decode(Double.self) { self = .number(v) }
+        else if let v = try? c.decode([JSONValue].self) { self = .array(v) }
+        else { self = .object(try c.decode([String: JSONValue].self)) }
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        switch self {
+        case .string(let v): try c.encode(v)
+        case .number(let v): try c.encode(v)
+        case .bool(let v): try c.encode(v)
+        case .array(let v): try c.encode(v)
+        case .object(let v): try c.encode(v)
+        case .null: try c.encodeNil()
+        }
+    }
+    var displayText: String {
+        switch self {
+        case .string(let value): return value
+        case .number(let value): return value.formatted()
+        case .bool(let value): return value ? "Yes" : "No"
+        default: return ""
+        }
+    }
+    var text: String { if case .string(let v) = self { return v }; return "" }
+    var value: Any {
+        switch self {
+        case .string(let v): return v
+        case .number(let v): return v
+        case .bool(let v): return v
+        case .array(let v): return v.map(\.value)
+        case .object(let v): return v.mapValues(\.value)
+        case .null: return NSNull()
+        }
+    }
+}
 
 struct AppConfiguration: Decodable {
     let apiURL: URL
