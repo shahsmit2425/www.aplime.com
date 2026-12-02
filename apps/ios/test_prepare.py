@@ -69,6 +69,10 @@ class NativeConfigurationTests(unittest.TestCase):
             self.assertEqual(config["environment"], "stagging")
             info = plistlib.loads((dest / "Info.plist").read_bytes())
             self.assertEqual(info["CFBundleVersion"], "12345")
+            self.assertEqual(info["CFBundleShortVersionString"], "1.0")
+            self.assertIn("MARKETING_VERSION = 1.0\n", (dest / "App.xcconfig").read_text())
+            self.assertIsInstance(config["apiURL"], str)
+            self.assertIsInstance(config["siteURL"], str)
             self.assertEqual(set(info["UISupportedInterfaceOrientations~ipad"]), {
                 "UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown",
                 "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight",

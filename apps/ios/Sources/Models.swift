@@ -82,16 +82,43 @@ struct AppConfiguration: Decodable {
         guard let url = Bundle.main.url(forResource: "AppConfig", withExtension: "plist") else {
             throw APIError(status: 0, message: "App configuration is missing. Rebuild this app.")
         }
-        let config = try PropertyListDecoder().decode(Self.self, from: Data(contentsOf: url))
-        guard config.apiURL.scheme == "https", config.siteURL.scheme == "https" else {
-            throw APIError(status: 0, message: "App configuration is invalid.")
+        do {
+            return try PropertyListDecoder().decode(Self.self, from: Data(contentsOf: url))
+        } catch {
+            throw APIError(status: 0, message: "This build contains invalid app configuration. Install the latest Aplime build from TestFlight.")
         }
-        return config
     }
 
     func website(_ path: String) -> URL {
         // Only internal, explicitly authored routes reach this method. Never accept a push URL.
         siteURL.appendingPathComponent("app").appendingPathComponent(path)
+    }
+}
+
+extension AppConfiguration {
+    private enum CodingKeys: String, CodingKey { case apiURL, siteURL, environment }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        // prepare.py writes plist strings. Foundation's URL Codable representation
+        // in a property list is not a plain string, so decode the wire format first.
+        func origin(_ key: CodingKeys) throws -> URL {
+            let value = try values.decode(String.self, forKey: key)
+            guard let parts = URLComponents(string: value), parts.scheme == "https",
+                  let host = parts.host, !host.isEmpty,
+                  parts.user == nil, parts.password == nil,
+                  parts.query == nil, parts.fragment == nil,
+                  parts.path.isEmpty || parts.path == "/", let url = parts.url else {
+                throw DecodingError.dataCorruptedError(forKey: key, in: values, debugDescription: "Expected an HTTPS origin.")
+            }
+            return url
+        }
+        apiURL = try origin(.apiURL)
+        siteURL = try origin(.siteURL)
+        environment = try values.decode(String.self, forKey: .environment)
+        guard ["development", "stagging", "production"].contains(environment) else {
+            throw DecodingError.dataCorruptedError(forKey: .environment, in: values, debugDescription: "Unknown app environment.")
+        }
     }
 }
 

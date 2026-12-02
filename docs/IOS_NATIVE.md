@@ -18,6 +18,10 @@ Project creation/editing, professional matching, estimates, reviews, scheduling/
 
 Because the bundle ID is unchanged, the native build replaces that environment's existing Capacitor app on the phone. Development and stagging remain separate installations. Do not delete or recreate Apple/Firebase app records.
 
+## Version and build numbers
+
+Native iOS uses marketing version `1.0`, matching the existing iOS release train. It is independent of the website npm package version. New beta iterations keep this version and increase the build number. The earlier native `0.2.0` uploads remain in TestFlight history; install the latest corrected `1.0` build. The single source for the native marketing version is `MARKETING_VERSION` in `apps/ios/prepare.py`. Once a version is publicly released, choose a newer marketing version for subsequent App Store updates.
+
 ## Environment and credentials
 
 | Branch / GitHub environment | iOS bundle ID |
@@ -30,7 +34,7 @@ Because the bundle ID is unchanged, the native build replaces that environment's
 
 Existing GitHub secrets are reused: `GOOGLE_SERVICE_INFO_PLIST_BASE64`, `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_BASE64`, `IOS_CERTIFICATE_BASE64`, `IOS_CERTIFICATE_PASSWORD`, `IOS_PROFILE_BASE64`, `IOS_PROFILE_NAME` and `KEYCHAIN_PASSWORD`. No new Render variables, start commands, database migrations or Firebase projects are required. TestFlight notifications require production APNs configured in the matching Firebase project. Never embed backend service-account credentials in the app.
 
-Automatic iOS build numbering retains the parent release counter (`GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT`). The standalone **Native iOS SwiftUI** manual workflow remains available for simulator-only diagnostics with upload unchecked. For a standalone manual upload, override `build_number` with an unused number higher than the latest uploaded `0.2.0` build; that standalone workflow has a separate run counter. Prefer the normal release workflow for uploads.
+Automatic iOS build numbering retains the parent release counter (`GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT`). The standalone **Native iOS SwiftUI** manual workflow remains available for simulator-only diagnostics with upload unchecked. For a standalone manual upload, override `build_number` with an unused number higher than the latest uploaded `1.0` build; that standalone workflow has a separate run counter. Prefer the normal release workflow for uploads.
 
 `IOS_RELEASES_ENABLED` controls automatic native releases. The standalone manual native workflow uses its upload checkbox. The reusable native workflow does not itself deploy Render or run Capacitor. Native-only paths are excluded from Render/Android affected selection, while the parent release independently runs enabled iOS builds. Pull requests run credential-free configuration tests; the authenticated simulator build runs during enabled releases or manual diagnostics.
 

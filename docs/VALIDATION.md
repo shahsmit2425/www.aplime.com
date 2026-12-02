@@ -1,3 +1,11 @@
+## 2026-12-02 — Native startup plist decoding and iOS version continuity
+
+Fixed the startup configuration contract: Python generates plain strings for `apiURL`/`siteURL`, while synthesized Swift `URL` decoding through PropertyListDecoder expects a different representation. AppConfiguration now decodes strings explicitly and validates HTTPS origins and the environment. XCTest covers XML/binary string plists, invalid values, and loading the actual host application's bundled AppConfig.plist, so the simulator release gate now exercises startup configuration rather than only API models. Those Swift tests require the macOS CI runner and have not been executed locally.
+
+Restored the native marketing version to the existing iOS `1.0` release train using one constant shared by generated Info.plist and xcconfig. The previous native `0.2.0` value incorrectly followed the npm package version. Build-number generation and bundle IDs remain unchanged. Previously uploaded 0.2.0 builds remain historical; a freshly built/installed 1.0 update is needed. No Firebase credentials or server changes are needed. Actual launch and Apple upload still need verification with the new build.
+
+Local checks for the startup/version fix: typecheck, all 261 Node tests, six Python configuration tests and the website/admin build pass. The new Swift startup tests are added to the existing simulator gate, not reported as locally passed.
+
 ## 2026-12-01 — Fix native iPad orientation upload rejection
 
 The supplied GitHub log shows native archive/export succeeded, but Apple's upload validation rejected missing upside-down portrait support for iPad multitasking. The generated Info.plist now adds `UISupportedInterfaceOrientations~ipad` with all four orientations, retaining the existing three-orientation iPhone policy. The generated-plist regression check asserts both policies and that full-screen-only mode is not enabled. This is shared by all environments and requires no credential changes. Apple upload acceptance and device rotation still require a fresh build from the fixed commit; re-running the old commit will not include this fix.

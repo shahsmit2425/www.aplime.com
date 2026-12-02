@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = Path(__file__).resolve().parent / "Generated"
+# Continue the existing iOS 1.0 release train, independent of the npm version.
+MARKETING_VERSION = "1.0"
 
 
 def https_origin(value):
@@ -64,7 +66,7 @@ def main():
         "CFBundleDisplayName": target["appName"], "CFBundleName": "Aplime",
         "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
         "CFBundleExecutable": "$(EXECUTABLE_NAME)", "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "0.2.0", "CFBundleVersion": build,
+        "CFBundleShortVersionString": MARKETING_VERSION, "CFBundleVersion": build,
         "CFBundleInfoDictionaryVersion": "6.0", "LSRequiresIPhoneOS": True,
         "UILaunchScreen": {}, "UIApplicationSupportsIndirectInputEvents": True,
         "UISupportedInterfaceOrientations": ["UIInterfaceOrientationPortrait", "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"],
@@ -79,7 +81,7 @@ def main():
         plistlib.dump(info, handle)
     (DEST / "App.xcconfig").write_text(
         f"PRODUCT_BUNDLE_IDENTIFIER = {bundle_id}\nDEVELOPMENT_TEAM = {team}\n"
-        f"CURRENT_PROJECT_VERSION = {build}\nMARKETING_VERSION = 0.2.0\n"
+        f"CURRENT_PROJECT_VERSION = {build}\nMARKETING_VERSION = {MARKETING_VERSION}\n"
         "APNS_ENVIRONMENT = development\nAPNS_ENVIRONMENT[config=Release] = production\n"
     )
     shutil.copytree(ROOT / "ios/App/App/Assets.xcassets/AppIcon.appiconset",
