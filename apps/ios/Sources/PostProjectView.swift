@@ -72,7 +72,8 @@ struct PostProjectView: View {
         })
     }
     var body: some View {
-        Form {
+        AplimeForm {
+            Section { NativeHero(title: "Tell us about your project", subtitle: "Share the details once. Connect with local professionals and compare your options.", icon: "square.and.pencil") }
             if let error { Text(error).foregroundStyle(.red); Button("Reload form") { Task { await load() } } }
             if draft != nil { Button("Resume saved project draft") { resumeDraft() } }
             Group {
@@ -131,7 +132,7 @@ struct PostProjectView: View {
             }
             }.disabled(session.busy || createdID != nil)
             if let createdID { Text("Your project was created. Finish the remaining photo uploads below."); Text(createdID).font(.caption).foregroundStyle(.secondary) }
-            Button(guest ? "Sign in to review and publish" : createdID == nil ? "Review and post project" : "Retry finishing photo uploads") { if guest { prepareAuthentication() } else if createdID == nil { confirmPost = true } else { Task { await submit() } } }.disabled((createdID == nil && !ready) || session.busy).buttonStyle(.borderedProminent)
+            Button(guest ? "Sign in to review and publish" : createdID == nil ? "Review and post project" : "Retry finishing photo uploads") { if guest { prepareAuthentication() } else if createdID == nil { confirmPost = true } else { Task { await submit() } } }.disabled((createdID == nil && !ready) || session.busy).buttonStyle(NativePrimaryButton())
             if createdID == nil { Button(guest ? "Sign in to save for later" : "Save for later") { if guest { prepareAuthentication() } else { Task { await saveDraft() } } }.disabled(session.busy) }
         }.navigationTitle("Post project").nativeErrors().task { if !loaded { proID = preferredProID; await load(); loaded = true } }
             .onChange(of: authenticate) { _, visible in if !visible && !session.signedIn { session.pendingIntake = nil } }

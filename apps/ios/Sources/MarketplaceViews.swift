@@ -2,8 +2,8 @@ import SwiftUI
 import FirebaseAuth
 
 enum AplimeStyle {
-    static let blue = Color(red: 0.02, green: 0.27, blue: 0.98)
-    static let navy = Color(red: 0.04, green: 0.06, blue: 0.23)
+    static let blue = NativePalette.blue
+    static let navy = NativePalette.ink
 }
 
 struct BusinessPhoto: View {
@@ -43,7 +43,7 @@ struct ProfessionalsView: View {
     @State private var search = ""
     @State private var projectID = ""
     var body: some View {
-        List {
+        AplimeList {
             if !savedOnly && session.workspace?.discoveryMode != "open" {
                 Picker("Match to project", selection: $projectID) {
                     Text("All active projects").tag("")
@@ -68,7 +68,7 @@ struct ProfessionalDetail: View {
     let pro: Professional
     @State private var conversation: Discussion?
     var body: some View {
-        List {
+        AplimeList {
             Section { ProfessionalRow(pro: pro); Text(pro.bio) }
             Section { NavigationLink("Customer reviews", destination: NativeReviewsView(proID: pro.id)) }
             Section("Services") { Text((pro.serviceCategories ?? [pro.category]).joined(separator: ", ")); LabeledContent("Starting rate", value: pro.rate.formatted(.currency(code: "USD")) + "/hr") }
@@ -126,7 +126,7 @@ struct NativeSettingsView: View {
     @State private var categories: [String: Bool] = [:]
     private let categoryKeys = ["projects", "messages", "meetings", "business", "reviews", "support"]
     var body: some View {
-        Form {
+        AplimeForm {
             Section("Account details") { TextField("Name", text: $name); Text(session.workspace?.user.email ?? "").foregroundStyle(.secondary) }
             Section("Notifications") {
                 Toggle("Email notifications", isOn: $emailAlerts)
@@ -159,7 +159,7 @@ struct NativeSupportView: View {
     @State private var error: String?
     @State private var opened: SupportTicket?
     var body: some View {
-        Form {
+        AplimeForm {
             Section("Contact support") {
                 TextField("Subject", text: $subject)
                 TextField("How can we help?", text: $bodyText, axis: .vertical).lineLimit(4...10)
@@ -203,7 +203,7 @@ struct NativeRegistrationView: View {
     @State private var email = ""
     @State private var password = ""
     var body: some View {
-        Form {
+        AplimeForm {
             Section("Create your Aplime account") {
                 TextField("Email", text: $email).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Password (at least 12 characters)", text: $password).textContentType(.newPassword)

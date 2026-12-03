@@ -28,10 +28,12 @@ struct ConversationView: View {
                             if mine { Spacer(minLength: 40) }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(message.body).textSelection(.enabled)
-                                Text(nativeDate(message.created_at)).font(.caption2).foregroundStyle(.secondary)
+                                Text(nativeDate(message.created_at)).font(.caption2).foregroundStyle(mine ? Color.white.opacity(0.85) : Color.secondary)
                             }
-                            .padding(12)
-                            .background(mine ? Color.blue.opacity(0.13) : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                            .padding(14)
+                            .foregroundStyle(mine ? Color.white : Color.primary)
+                            .background(mine ? NativePalette.blue : NativePalette.surface, in: RoundedRectangle(cornerRadius: 20))
+                            .overlay(RoundedRectangle(cornerRadius: 20).stroke(mine ? Color.clear : NativePalette.border))
                             .accessibilityElement(children: .combine)
                             if !mine { Spacer(minLength: 40) }
                         }.id(message.id)
@@ -39,7 +41,7 @@ struct ConversationView: View {
                     Color.clear.frame(height: 1).id("bottom")
                 }.padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .background(NativePalette.canvas)
             .onChange(of: scrollRequest) { _, _ in withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
         }
         .navigationTitle(thread.name(for: session.workspace?.user.role ?? "customer"))
@@ -141,7 +143,7 @@ struct NativeConversationSafety: View {
     @EnvironmentObject private var session: SessionStore
     let thread: Discussion
     var body: some View {
-        Form {
+        AplimeForm {
             if let id = session.workspace?.user.role == "pro" ? thread.customer_id : thread.pro_id {
                 NativeSafetyActions(otherID: id)
             }

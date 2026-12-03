@@ -10,7 +10,8 @@ struct NativeScheduleView: View {
     @State private var loading = true
     var body: some View {
         NavigationStack {
-            List {
+            AplimeList {
+                Section { NativeHero(title: "Make time for your project", subtitle: "Your scheduled calls and site visits, together.", icon: "calendar") }
                 if loading { ProgressView("Loading schedule…") }
                 if let error { Text(error).foregroundStyle(.red); Button("Try again") { Task { await load() } } }
                 ForEach(meetings) { meeting in
@@ -56,7 +57,7 @@ struct NativeCallBooking: View {
     @State private var requestID = UUID().uuidString
     @State private var fingerprint = ""
     var body: some View {
-        Form {
+        AplimeForm {
             if meeting == nil {
                 Picker("Call type", selection: $mode) { Text("Video").tag("video"); Text("Audio").tag("audio") }
                 if session.workspace?.user.role == "customer" && mode == "video" { Toggle("Request a call now", isOn: $instant) }
@@ -103,7 +104,7 @@ struct NativeMeetingDetail: View {
     @State private var action: String?
     private var value: Meeting { current ?? meeting }
     var body: some View {
-        Form {
+        AplimeForm {
             Text(value.title).font(.headline)
             LabeledContent("Status", value: value.status.capitalized)
             LabeledContent("Starts", value: nativeDate(value.startsAt))

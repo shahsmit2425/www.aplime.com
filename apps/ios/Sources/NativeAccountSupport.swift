@@ -21,7 +21,7 @@ struct NativeAccountSecurity: View {
     @State private var exporting = false
     private var usesPassword: Bool { Auth.auth().currentUser?.providerData.contains { $0.providerID == "password" } == true }
     var body: some View {
-        Form {
+        AplimeForm {
             Section("Confirm your identity") {
                 Text("These actions require a recent sign-in. Confirm with your password or your Google account.")
                 if usesPassword { SecureField("Current password", text: $password).textContentType(.password) }
@@ -99,7 +99,7 @@ struct NativeSupportConversation: View {
     @State private var key = UUID().uuidString
     @State private var error: String?
     var body: some View {
-        List {
+        AplimeList {
             if let detail {
                 Section(detail.ticket.subject) { Text(detail.ticket.body); Text(detail.ticket.status.capitalized).foregroundStyle(.blue) }
                 if messages.count < detail.total { Button("Load older messages") { Task { await load(more: true) } } }
@@ -163,7 +163,7 @@ struct NativeSafetyActions: View {
             Button(blocked ? "Unblock" : "Block", role: .destructive) { Task { await session.perform {
                 let _: EmptyResponse = try await session.api.request("blocked/" + otherID, method: "POST", body: ["blocked": !blocked]); await session.refresh()
             } } }
-        }.sheet(isPresented: $reporting) { NavigationStack { Form {
+        }.sheet(isPresented: $reporting) { NavigationStack { AplimeForm {
             TextField("Describe what happened", text: $report, axis: .vertical).lineLimit(4...12)
             Button("Send report to support") { Task { await session.perform {
                 let _: EmptyResponse = try await session.api.request("support/conversations", method: "POST", body: ["subject": "Report an account", "body": "Account: \(otherID)\n\n" + report])

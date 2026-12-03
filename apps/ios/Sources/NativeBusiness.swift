@@ -5,7 +5,8 @@ struct NativeBusinessView: View {
     @EnvironmentObject private var session: SessionStore
     private var pro: Professional? { session.workspace?.profiles?.first { $0.id == session.workspace?.user.id } }
     var body: some View {
-        List {
+        AplimeList {
+            Section { NativeHero(title: "Your business on Aplime", subtitle: "Keep your services, availability, and portfolio ready for your next customer.", icon: "building.2.fill") }
             Section("Business setup") {
                 if let pro {
                     ProfessionalRow(pro: pro)
@@ -86,7 +87,7 @@ struct NativeBusinessEditor: View {
     @State private var error: String?
     private var pro: Professional? { session.workspace?.profiles?.first { $0.id == session.workspace?.user.id } }
     var body: some View {
-        Form {
+        AplimeForm {
             if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await load() } } }
             Section("Your business") {
                 TextField("Business name", text: $business)
@@ -142,7 +143,7 @@ struct NativePreferences: View {
     @State private var zone = "America/New_York"
     private let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     var body: some View {
-        Form {
+        AplimeForm {
             Section("Project preferences") {
                 Toggle("Available for new projects", isOn: $available)
                 Stepper("Within \(radius) miles", value: $radius, in: 1...100)
@@ -185,7 +186,7 @@ struct NativeBusinessImages: View {
     @State private var pendingID: String?
     private var images: [Professional.Photo] { session.workspace?.profiles?.first { $0.id == session.workspace?.user.id }?.images ?? [] }
     var body: some View {
-        List {
+        AplimeList {
             Section("Branding and portfolio") {
                 Text("Save your business first. Updated portfolio images follow the same marketplace review process as the website.").font(.footnote)
                 Picker("Image position", selection: $slot) { Text("Logo").tag("logo"); Text("Cover").tag("cover"); ForEach(1...30, id: \.self) { Text("Work photo \($0)").tag("work-\($0)") } }
@@ -243,7 +244,7 @@ struct NativeIdentity: View {
     @Environment(\.scenePhase) private var scenePhase
     @SwiftUI.State private var state: State?
     var body: some View {
-        Form {
+        AplimeForm {
             Text("Verify your identity securely with Stripe. Aplime receives the verification result; never send identity documents through chat.")
             if let state { LabeledContent("Status", value: state.status.replacingOccurrences(of: "_", with: " ").capitalized); if let message = state.message { Text(message) } }
             if state?.status != "verified" && state?.status != "processing" {

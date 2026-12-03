@@ -28,7 +28,7 @@ struct ProjectManagement: View {
             }
         }.sheet(isPresented: Binding(get: { action != nil }, set: { if !$0 { action = nil; reason = "" } })) {
             NavigationStack {
-                Form {
+                AplimeForm {
                     Text(latest.title).font(.headline)
                     if let action, reasons.contains(action) { TextField("Reason", text: $reason, axis: .vertical).lineLimit(3...8) }
                     if action == "respond_cancellation" || action == "respond_appointment" {
@@ -77,7 +77,7 @@ struct EditNativeProject: View {
     @State private var maxBudget = ""
     @State private var initialized = false
     var body: some View {
-        Form {
+        AplimeForm {
             TextField("Project title", text: $title)
             TextField("Project details", text: $description, axis: .vertical).lineLimit(5...12)
             Picker("Timing", selection: $urgency) {

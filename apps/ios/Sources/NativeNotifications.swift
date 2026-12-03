@@ -3,7 +3,7 @@ import SwiftUI
 struct NativeNotifications: View {
     @EnvironmentObject private var session: SessionStore
     var body: some View {
-        List {
+        AplimeList {
             Section {
                 Button("Mark all as read") { Task { await session.perform {
                     let _: EmptyResponse = try await session.api.request("notifications/read", method: "POST", body: [:]); await session.refresh()
@@ -62,7 +62,7 @@ struct NativeFeedback: View {
     @State private var key = UUID().uuidString
     @State private var lastSignature = ""
     var body: some View {
-        Form {
+        AplimeForm {
             Picker("Feedback type", selection: $category) { Text("Suggestion").tag("suggestion"); Text("Problem").tag("problem"); Text("Other").tag("other") }
             TextField("Tell us what you think", text: $text, axis: .vertical).lineLimit(4...12)
             TextField("Email (optional)", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()

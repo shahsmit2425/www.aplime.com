@@ -8,7 +8,7 @@ struct NativeProjectOverview: View {
     @State private var forms: [ServiceForm] = []
     @State private var error: String?
     var body: some View {
-        List {
+        AplimeList {
             Section("Project details") {
                 Text(project.title).font(.title2.bold()); Text(project.description)
                 LabeledContent("Status", value: project.statusLabel)
@@ -89,7 +89,7 @@ struct NativeContactSettings: View {
     @State private var contact: NativeProjectContact?
     @State private var share = false
     var body: some View {
-        Form {
+        AplimeForm {
             if let contact { Text(contact.phone) }
             Toggle("Allow matching professionals to call or text me", isOn: $share)
             Text("When disabled, professionals can message you in Aplime. They cannot reveal your number through this project.").font(.footnote)

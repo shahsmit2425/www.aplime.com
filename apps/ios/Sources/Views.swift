@@ -8,10 +8,9 @@ struct SignInView: View {
     @State private var password = ""
     var body: some View {
         NavigationStack {
-            Form {
+            AplimeForm {
                 Section {
-                    Label("Aplime", systemImage: "house.fill").font(.largeTitle.bold()).foregroundStyle(.blue)
-                    Text("Your projects and conversations, together.").foregroundStyle(.secondary)
+                    NativeHero(title: "Welcome to Aplime", subtitle: "Your home projects, trusted local professionals, and conversations — together.")
                     if session.api.config.environment != "production" {
                         Text(session.api.config.environment.capitalized + " environment").font(.caption)
                     }
@@ -20,7 +19,7 @@ struct SignInView: View {
                     TextField("Email", text: $email).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Password", text: $password).textContentType(.password)
                     Button("Sign in") { Task { await session.signIn(email: email, password: password) } }
-                        .disabled(email.isEmpty || password.isEmpty || session.busy)
+                        .buttonStyle(NativePrimaryButton()).disabled(email.isEmpty || password.isEmpty || session.busy)
                     Button("Continue with Google") { Task { await session.googleSignIn() } }.disabled(session.busy)
                     Button("Forgot password?") { Task { await session.resetPassword(email: email) } }.disabled(email.isEmpty || session.busy)
                 }
@@ -39,7 +38,7 @@ struct VerificationView: View {
     @EnvironmentObject private var session: SessionStore
     var body: some View {
         NavigationStack {
-            Form {
+            AplimeForm {
                 Section {
                     Text("Verify your email to access your projects and messages.")
                     Button("I've verified my email") { Task { await session.checkVerification() } }
@@ -62,7 +61,7 @@ struct AccountSetupView: View {
     @State private var role = "customer"
     var body: some View {
         NavigationStack {
-            Form {
+            AplimeForm {
                 TextField("Your name", text: $name).textContentType(.name)
                 Picker("Account type", selection: $role) {
                     Text("Customer").tag("customer")
@@ -84,7 +83,7 @@ struct MainTabs: View {
             NativeScheduleView().tabItem { Label("Schedule", systemImage: "calendar") }
             ChatsView().tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
             ProfileView().tabItem { Label("Account", systemImage: "person.crop.circle") }
-        }
+        }.tint(NativePalette.blue).toolbarBackground(.visible, for: .tabBar)
     }
 }
 
@@ -96,9 +95,16 @@ struct ProjectsView: View {
     }
     var body: some View {
         NavigationStack {
-            List {
+            AplimeList {
                 if session.api.config.environment != "production" {
                     Text(session.api.config.environment.capitalized + " environment").font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
+                    NativeHero(title: "Your projects, together.", subtitle: "Manage your next steps, estimates, and conversations in one place.", icon: "square.grid.2x2.fill")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { dashboardMetrics }
+                        VStack(spacing: 10) { dashboardMetrics }
+                    }
                 }
                 Picker("Project status", selection: $status) {
                     Text("All statuses").tag("all")
@@ -120,7 +126,7 @@ struct ProjectsView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink { NativeNotifications() } label: { Label("Notifications", systemImage: "bell") } } }
             .listRowSeparator(.hidden)
             .scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground))
+            .background(NativePalette.canvas)
             .refreshable { await session.refresh() }
             .toolbar {
                 if session.workspace?.user.role == "customer" {
@@ -129,6 +135,10 @@ struct ProjectsView: View {
                 }
             }
         }
+    }
+    @ViewBuilder private var dashboardMetrics: some View {
+        NativeMetric(value: (session.workspace?.projects ?? []).filter(\.isActive).count, title: "Active projects", icon: "briefcase")
+        NativeMetric(value: session.discussions.reduce(0) { $0 + $1.unread_count }, title: "Unread messages", icon: "bubble.left.and.bubble.right")
     }
     @ViewBuilder private func projectSection(_ title: String, items: [Project]) -> some View {
         if !items.isEmpty {
@@ -146,7 +156,7 @@ struct ProjectsView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(project.title).font(.headline).lineLimit(2)
                                 Text(project.category + " · " + project.zip).font(.subheadline).foregroundStyle(.secondary)
-                                Text(project.statusLabel).font(.caption.weight(.semibold)).foregroundStyle(.blue)
+                                NativeBadge(title: project.statusLabel)
                             }.padding(.vertical, 6)
                         }
                         .padding(8)
@@ -164,11 +174,10 @@ struct ProjectDetailView: View {
     let project: Project
     private var current: Project { ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == project.id }) ?? project }
     var body: some View {
-        List {
+        AplimeList {
             Section {
-                Text(current.title).font(.title2.bold())
-                Text(current.statusLabel).foregroundStyle(.blue)
-                Text(current.description)
+                NativeHero(title: current.title, subtitle: current.description, icon: "briefcase.fill")
+                NativeBadge(title: current.statusLabel)
             }
             Section {
                 NavigationLink("Project details, photos and activity", destination: NativeProjectOverview(project: current))
@@ -244,7 +253,7 @@ struct ChatsView: View {
     @State private var search = ""
     var body: some View {
         NavigationStack {
-            List {
+            AplimeList {
                 ForEach(session.discussions.filter { search.isEmpty || ($0.name(for: session.workspace?.user.role ?? "customer") + " " + $0.title).localizedCaseInsensitiveContains(search) }) { thread in
                     NavigationLink {
                         ConversationView(thread: thread)
@@ -276,11 +285,10 @@ struct ProfileView: View {
     @State private var confirmSignOut = false
     var body: some View {
         NavigationStack {
-            List {
+            AplimeList {
                 Section {
-                    Label(session.workspace?.user.name ?? "Account", systemImage: "person.crop.circle.fill").font(.title2.bold())
-                    Text(session.workspace?.user.email ?? "").foregroundStyle(.secondary)
-                    Text(session.workspace?.user.role == "pro" ? "Professional account" : "Customer account")
+                    NativeHero(title: session.workspace?.user.name ?? "Account", subtitle: session.workspace?.user.email ?? "", icon: "person.crop.circle.fill")
+                    NativeBadge(title: session.workspace?.user.role == "pro" ? "Professional account" : "Customer account")
                 }
                 Section("Notifications") {
                     NavigationLink("Notifications", destination: NativeNotifications())

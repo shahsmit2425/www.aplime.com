@@ -29,7 +29,7 @@ struct NativeProjectPhotos: View {
     @State private var remove: ProjectFile?
     private var files: [ProjectFile] { (session.workspace?.uploads ?? []).filter { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") && ($0.userId == nil || $0.userId == project.customerId) } }
     var body: some View {
-        List {
+        AplimeList {
             Section("Project photos (\(files.count)/5)") {
                 ForEach(files) { file in
                     ProjectPhotoView(file: file, expandable: true)
@@ -94,7 +94,7 @@ struct NativeReviewEditor: View {
     @State private var confirm = false
     @State private var loaded = false
     var body: some View {
-        Form {
+        AplimeForm {
             Section("Your experience") {
                 Picker("Rating", selection: $rating) { Text("Choose a rating").tag(0); ForEach(1...5, id: \.self) { Text("\($0) stars").tag($0) } }
                 TextField("Your review", text: $bodyText, axis: .vertical).lineLimit(4...12)
@@ -112,7 +112,7 @@ struct NativeReviewEditor: View {
                 if !loaded { Button("Load photos") { Task { await session.perform { try await loadPhotos() } } } }
             }
             Text("You can submit one review per completed project. After submission, the review and its photos cannot be edited. The professional may reply once.").font(.footnote)
-            Button("Preview review") { confirm = true }.disabled(session.busy || rating == 0 || !loaded || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bodyText.count > 2000)
+            Button("Preview review") { confirm = true }.buttonStyle(NativePrimaryButton()).disabled(session.busy || rating == 0 || !loaded || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bodyText.count > 2000)
         }.navigationTitle("Review completed work").nativeErrors()
             .task { await session.perform { try await loadPhotos() } }
             .onChange(of: selection) { _, value in guard let value else { return }; Task { await session.perform {
@@ -123,7 +123,7 @@ struct NativeReviewEditor: View {
             } } }
             .sheet(isPresented: $confirm) {
                 NavigationStack {
-                    List {
+                    AplimeList {
                         Label("\(rating) stars", systemImage: "star.fill").foregroundStyle(.orange)
                         Text(bodyText)
                         Text(showName ? "Your first name and last initial will be public." : "Published without your name.").font(.footnote)
@@ -167,7 +167,7 @@ struct NativeReviewsView: View {
     @State private var reply = ""
     @State private var error: String?
     var body: some View {
-        List {
+        AplimeList {
             if proID != nil {
                 Picker("Sort", selection: $sort) { Text("Newest").tag("newest"); Text("Highest").tag("highest"); Text("Lowest").tag("lowest") }
                 Picker("Rating", selection: $rating) { Text("All ratings").tag(0); ForEach(1...5, id: \.self) { Text("\($0) stars").tag($0) } }
@@ -189,7 +189,7 @@ struct NativeReviewsView: View {
             if nextOffset != nil { Button("Load more") { Task { await load(more: true) } } }
             Section { NavigationLink("Report a review to support", destination: NativeSupportView()) }
         }.navigationTitle("Reviews").task(id: sort + String(rating)) { await load() }.refreshable { await load() }
-            .sheet(item: $replyTo) { review in NavigationStack { Form {
+            .sheet(item: $replyTo) { review in NavigationStack { AplimeForm {
                 Text(review.body)
                 TextField("Your response", text: $reply, axis: .vertical).lineLimit(4...10)
                 Text("You can reply once. Your submitted response cannot be edited.").font(.footnote)
@@ -218,7 +218,7 @@ struct NativeSubmittedReviewPhotos: View {
     @State private var photos: [ReviewPhoto] = []
     @State private var error: String?
     var body: some View {
-        List {
+        AplimeList {
             ForEach(photos) { NativeRemotePhoto(path: $0.url) }
             if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await load() } } }
             else if photos.isEmpty { Text("No photos were attached to this review.") }

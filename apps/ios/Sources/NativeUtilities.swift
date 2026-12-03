@@ -44,7 +44,7 @@ struct NativeQuoteEditor: View {
     @State private var hasExpiry = false
     @State private var expires = Date().addingTimeInterval(7 * 86400)
     var body: some View {
-        Form {
+        AplimeForm {
             Section("Estimate") {
                 Toggle("Assessment required before pricing", isOn: $assessment)
                 if !assessment {
@@ -86,7 +86,7 @@ struct NativeQuoteEditor: View {
 struct NativeEstimateHistory: View {
     @EnvironmentObject private var session: SessionStore
     var body: some View {
-        List {
+        AplimeList {
             let estimates = session.workspace?.quotes ?? []
             ForEach(estimates) { estimate in
                 Section(estimate.projectTitle ?? "Project estimate") {
