@@ -1,0 +1,375 @@
+/*
+ * Aplime admin — redesign layer.
+ * Same universal tokens as web/Android/iOS, tuned for density.
+ * Loaded after styles.css and design-system.css; changes presentation only.
+ */
+@import "../../src/shared/tokens.css";
+
+:root {
+  /* Legacy admin aliases -> universal tokens */
+  --ink: var(--color-ink);
+  --muted: var(--color-text-muted);
+  --line: var(--color-border);
+  --blue: var(--color-primary);
+  --canvas: var(--color-bg);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-ink);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Shell: navy sidebar, light content */
+.admin-shell {
+  background: var(--color-bg);
+}
+.admin-sidebar {
+  background: var(--color-secondary);
+  color: var(--ap-gray-0);
+  border-right: 0;
+  box-shadow: none;
+}
+.admin-sidebar a,
+.admin-sidebar button {
+  color: rgb(255 255 255 / 0.72);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}
+.admin-sidebar a:hover,
+.admin-sidebar button:hover {
+  color: var(--ap-gray-0);
+  background: rgb(255 255 255 / 0.06);
+}
+.admin-sidebar [aria-current="page"],
+.admin-sidebar .active {
+  color: var(--ap-gray-0);
+  background: rgb(255 255 255 / 0.1);
+}
+.admin-sidebar-intro,
+.admin-sidebar-person {
+  color: rgb(255 255 255 / 0.6);
+  font-size: var(--text-xs);
+}
+
+.admin-content,
+.admin-workspace {
+  padding: var(--space-6);
+  gap: var(--space-4);
+}
+
+/* Headings */
+.admin-page-heading h1,
+.admin-page-heading h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.admin-eyebrow {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+.admin-muted {
+  color: var(--color-text-muted);
+}
+
+/* Cards / panels: flat, hairline, small radius */
+.admin-card,
+.admin-panel,
+.admin-network,
+.admin-chart {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+  padding: var(--space-4);
+}
+.admin-card-heading,
+.admin-detail-heading {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+/* Metrics: dense strip of numbers */
+.admin-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.admin-metrics > * {
+  padding: var(--space-3) var(--space-4);
+  border-right: 1px solid var(--color-border);
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.admin-metrics strong {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Filters / tabs */
+.admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.admin-tabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+}
+.admin-tabs button,
+.admin-tabs a {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+  box-shadow: none;
+}
+.admin-tabs [aria-selected="true"],
+.admin-tabs [aria-current="page"] {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-primary);
+}
+
+/* Tables: dense, sticky header, zebra-free hover */
+.admin-table-wrap {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: auto;
+}
+.admin-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.admin-table-wrap th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+.admin-table-wrap td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+}
+.admin-table-wrap tbody tr:hover {
+  background: var(--color-primary-soft);
+}
+.admin-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Controls */
+button,
+.admin-actions a {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+button:hover {
+  background: var(--color-primary-hover);
+}
+button.secondary,
+.admin-text-button,
+.admin-back {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-color: var(--color-border-strong);
+}
+button.secondary:hover,
+.admin-text-button:hover,
+.admin-back:hover {
+  background: var(--color-surface-muted);
+}
+.admin-danger,
+button.admin-danger {
+  background: var(--color-danger);
+  color: var(--ap-gray-0);
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+input,
+select,
+textarea {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+textarea {
+  padding: var(--space-2) var(--space-3);
+}
+.admin-link {
+  color: var(--color-primary);
+  font-weight: var(--weight-medium);
+}
+
+/* Feedback states */
+.admin-notice,
+.admin-banner {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-info-soft);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+.admin-empty {
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  color: var(--color-text-muted);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.error {
+  color: var(--color-danger);
+}
+
+/* Top bar: flat white, hairline, navy brand mark (replaces gradient + gold rule) */
+.admin-shell > header {
+  min-height: 60px;
+  padding: var(--space-3) var(--space-6);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-bottom: 1px solid var(--color-border);
+}
+.admin-shell > header strong::before {
+  background: var(--color-secondary);
+  color: var(--ap-gray-0);
+  border-radius: var(--radius-sm);
+}
+.admin-shell > header small {
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+}
+.admin-shell > header button {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-border-strong);
+}
+
+/* Sidebar nav: match legacy specificity so text stays light on navy */
+.admin-sidebar nav button {
+  color: rgb(255 255 255 / 0.72);
+  font-weight: var(--weight-medium);
+  box-shadow: none;
+}
+.admin-sidebar nav button:hover:not([aria-current]) {
+  color: var(--ap-gray-0);
+  background: rgb(255 255 255 / 0.06);
+}
+.admin-sidebar nav button[aria-current] {
+  color: var(--ap-gray-0);
+  background: rgb(255 255 255 / 0.12);
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+.admin-sidebar-intro p {
+  color: var(--ap-gray-0);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+/* Headings: one sans family everywhere (removes Georgia + gold underline) */
+.admin-page-heading h1,
+.login h1 {
+  font-family: var(--font-sans);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-2xl);
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+.admin-page-heading h1::after {
+  content: none;
+}
+.admin-page-heading p {
+  color: var(--color-text-muted);
+}
+
+/* Sign-in card */
+.login {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.login p {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.admin-auth-steps span {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+.admin-auth-steps [aria-current] {
+  color: var(--color-ink);
+}
+.admin-auth-steps [aria-current] span {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.admin-content button {
+  border-radius: var(--radius-sm);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 900px) {
+  .admin-content,
+  .admin-workspace {
+    padding: var(--space-4);
+  }
+  .admin-shell > header {
+    padding: var(--space-3) var(--space-4);
+  }
+}

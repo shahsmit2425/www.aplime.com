@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Aplime iOS — design preview (not production)</title>
+<link rel="stylesheet" href="../../src/shared/tokens.css" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    align-items: flex-start;
+    justify-content: center;
+    padding: var(--space-8) var(--space-4);
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+  }
+  .notes { max-width: 340px; display: flex; flex-direction: column; gap: var(--space-4); }
+  .notes h1 { margin: 0; color: var(--color-ink); font-size: var(--text-xl); letter-spacing: var(--tracking-tight); }
+  .notes p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-body); color: var(--color-text-muted); }
+  .notes .tag { align-self: flex-start; padding: 2px 10px; border-radius: var(--radius-pill); background: var(--color-warning-soft); color: var(--color-warning); font-size: var(--text-2xs); font-weight: var(--weight-semibold); }
+  .jump { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .jump button { font: inherit; font-size: var(--text-xs); padding: 6px 10px; border-radius: var(--radius-pill); border: var(--border-strong); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+  .jump button[aria-pressed="true"] { background: var(--color-secondary); color: var(--color-on-secondary); border-color: var(--color-secondary); }
+
+  .phone {
+    width: 390px; height: 844px; flex-shrink: 0;
+    border-radius: 54px; padding: 12px;
+    background: var(--ap-navy-950);
+    box-shadow: var(--shadow-lg);
+  }
+  .screen {
+    position: relative; height: 100%; overflow: hidden;
+    border-radius: 42px; background: var(--color-bg);
+    display: flex; flex-direction: column;
+  }
+  .status { height: 50px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 30px; font-size: 15px; font-weight: var(--weight-semibold); color: var(--color-ink); }
+  .island { width: 120px; height: 34px; border-radius: 20px; background: var(--ap-navy-950); }
+  .nav { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 4px 16px 0; min-height: 44px; }
+  .nav button { font: inherit; border: 0; background: none; color: var(--color-primary); font-size: 16px; cursor: pointer; padding: 8px 0; }
+  .title { padding: 4px 16px 12px; margin: 0; font-size: 32px; font-weight: var(--weight-bold); color: var(--color-ink); letter-spacing: -0.02em; }
+  .body { flex: 1; overflow-y: auto; padding: 0 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .group-label { margin: 8px 4px -8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-subtle); }
+  .card { background: var(--color-surface); border-radius: var(--radius-lg); border: var(--border); overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 52px; border: 0; width: 100%; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+  .row + .row { border-top: var(--border); }
+  .row .grow { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .row strong { color: var(--color-ink); font-weight: var(--weight-semibold); font-size: 16px; }
+  .row small { color: var(--color-text-muted); font-size: 13px; }
+  .chev { color: var(--color-text-subtle); }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--color-primary-soft); color: var(--color-primary); font-weight: var(--weight-semibold); font-size: 15px; }
+  .badge { padding: 2px 8px; border-radius: var(--radius-pill); font-size: 12px; font-weight: var(--weight-semibold); background: var(--color-surface-muted); color: var(--color-text-muted); white-space: nowrap; }
+  .badge.blue { background: var(--color-primary-soft); color: var(--color-primary); }
+  .badge.green { background: var(--color-success-soft); color: var(--color-success); }
+  .badge.amber { background: var(--color-warning-soft); color: var(--color-warning); }
+  .unread { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: var(--color-primary); color: var(--color-on-primary); font-size: 12px; font-weight: var(--weight-bold); }
+  .hero { padding: 18px; border-radius: var(--radius-lg); background: var(--color-secondary); color: var(--color-on-secondary); display: flex; flex-direction: column; gap: 10px; }
+  .hero h2 { margin: 0; font-size: 20px; }
+  .hero p { margin: 0; font-size: 14px; line-height: 1.45; opacity: 0.8; }
+  .metrics { display: flex; gap: 10px; }
+  .metric { flex: 1; padding: 12px; border-radius: var(--radius-md); background: var(--color-surface); border: var(--border); display: flex; flex-direction: column; gap: 2px; }
+  .metric b { font-size: 22px; color: var(--color-ink); }
+  .metric span { font-size: 12px; color: var(--color-text-muted); }
+  .btn { font: inherit; border: 0; cursor: pointer; min-height: var(--control-lg); border-radius: var(--radius-md); font-size: 17px; font-weight: var(--weight-semibold); background: var(--color-primary); color: var(--color-on-primary); width: 100%; }
+  .btn.secondary { background: var(--color-surface); color: var(--color-ink); border: var(--border-strong); }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 13px; font-weight: var(--weight-medium); color: var(--color-text-muted); }
+  .field input, .field select, .field textarea { font: inherit; font-size: 17px; min-height: var(--control-md); padding: 10px 12px; border-radius: var(--radius-md); border: var(--border-strong); background: var(--color-surface); color: var(--color-ink); }
+  .field textarea { min-height: 96px; resize: none; }
+  .kv { display: flex; justify-content: space-between; padding: 12px 14px; font-size: 15px; }
+  .kv + .kv { border-top: var(--border); }
+  .kv span:first-child { color: var(--color-text-muted); }
+  .kv span:last-child { color: var(--color-ink); font-weight: var(--weight-medium); }
+  .bubbles { display: flex; flex-direction: column; gap: 8px; }
+  .bubble { max-width: 78%; padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.4; }
+  .bubble.them { align-self: flex-start; background: var(--color-surface); border: var(--border); color: var(--color-ink); }
+  .bubble.me { align-self: flex-end; background: var(--color-primary); color: var(--color-on-primary); }
+  .composer { flex-shrink: 0; display: flex; gap: 8px; padding: 10px 16px 14px; border-top: var(--border); background: var(--color-surface); }
+  .composer input { flex: 1; font: inherit; font-size: 16px; min-height: 40px; padding: 0 14px; border-radius: 20px; border: var(--border-strong); }
+  .composer button { font: inherit; border: 0; border-radius: 20px; padding: 0 16px; background: var(--color-primary); color: var(--color-on-primary); font-weight: var(--weight-semibold); cursor: pointer; }
+  .tabs { flex-shrink: 0; display: flex; padding: 8px 8px 28px; background: rgb(255 255 255 / 0.94); border-top: var(--border); }
+  .tabs button { flex: 1; font: inherit; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; font-weight: var(--weight-medium); color: var(--color-text-subtle); cursor: pointer; }
+  .tabs button[aria-current="page"] { color: var(--color-primary); }
+  .tabs svg, .row svg { width: 24px; height: 24px; }
+  .empty { padding: 32px 16px; text-align: center; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  .empty strong { color: var(--color-ink); }
+  .empty small { color: var(--color-text-muted); font-size: 14px; }
+  .error { padding: 12px 14px; border-radius: var(--radius-md); background: var(--color-danger-soft); color: var(--color-danger); font-size: 14px; }
+  .sheet-backdrop { position: absolute; inset: 0; background: var(--color-overlay); display: flex; align-items: flex-end; }
+  .sheet { width: 100%; padding: 8px 16px 32px; border-radius: 16px 16px 0 0; background: var(--color-bg); display: flex; flex-direction: column; gap: 12px; }
+  .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--ap-gray-300); align-self: center; margin-bottom: 4px; }
+  .sheet h3 { margin: 0; font-size: 18px; color: var(--color-ink); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 440px) { .phone { transform: scale(0.88); transform-origin: top center; } }
+</style>
+</head>
+<body>
+  <aside class="notes">
+    <span class="tag">Design reference only</span>
+    <h1>Aplime iOS preview</h1>
+    <p>Browser mock of the native SwiftUI screens, using the same tokens mirrored in <code>apps/ios/Sources/NativeDesign.swift</code>. All data on this page is fictional. The real app remains SwiftUI and must be validated in Xcode.</p>
+    <div class="jump" id="jump" aria-label="Jump to screen"></div>
+  </aside>
+
+  <div class="phone">
+    <div class="screen" id="screen" aria-live="polite"></div>
+  </div>
+
+<script>
+  const icon = {
+    house: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+    person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="9" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+    chev: '<span class="chev" aria-hidden="true">›</span>'
+  };
+
+  const data = {
+    projects: [
+      { id: 1, title: 'Kitchen sink leak', category: 'Plumbing', zip: '07054', status: 'Estimates in', tone: 'blue', estimates: 3, posted: 'Mar 9' },
+      { id: 2, title: 'Repaint two bedrooms', category: 'Painting', zip: '07054', status: 'Call booked', tone: 'green', estimates: 1, posted: 'Mar 4' },
+      { id: 3, title: 'Spring lawn cleanup', category: 'Landscaping', zip: '07054', status: 'Open', tone: '', estimates: 0, posted: 'Mar 1' }
+    ],
+    pros: [
+      { name: 'Marco Plumbing & Heating', initials: 'MP', category: 'Plumbing', rating: '4.9', reviews: 128, verified: true, distance: '3 mi' },
+      { name: 'Garden State Painters', initials: 'GS', category: 'Painting', rating: '4.8', reviews: 76, verified: true, distance: '6 mi' },
+      { name: 'Parsippany Lawn Co.', initials: 'PL', category: 'Landscaping', rating: '4.7', reviews: 54, verified: false, distance: '2 mi' }
+    ],
+    threads: [
+      { who: 'Marco Plumbing & Heating', initials: 'MP', last: 'I can do a video call tomorrow at 10.', time: '9:41', unread: 2 },
+      { who: 'Garden State Painters', initials: 'GS', last: 'Estimate sent — let me know questions.', time: 'Tue', unread: 0 },
+      { who: 'Aplime Support', initials: 'AS', last: 'Thanks, your report is resolved.', time: 'Mon', unread: 0 }
+    ],
+    schedule: [
+      { what: 'Video call · Kitchen sink leak', who: 'Marco Plumbing & Heating', when: 'Tomorrow, 10:00 AM', tone: 'blue', label: 'Video' },
+      { what: 'Site visit · Repaint two bedrooms', who: 'Garden State Painters', when: 'Sat, Mar 14, 9:00 AM', tone: 'green', label: 'Confirmed' }
+    ]
+  };
+
+  const screens = {
+    signin: { label: 'Sign in', tab: null },
+    dashboard: { label: 'Dashboard', tab: 'dashboard' },
+    project: { label: 'Project detail', tab: 'dashboard' },
+    post: { label: 'Post project', tab: 'dashboard' },
+    pros: { label: 'Find pros', tab: 'dashboard' },
+    pro: { label: 'Professional', tab: 'dashboard' },
+    schedule: { label: 'Schedule', tab: 'schedule' },
+    messages: { label: 'Messages', tab: 'messages' },
+    conversation: { label: 'Conversation', tab: 'messages' },
+    account: { label: 'Account', tab: 'account' },
+    settings: { label: 'Settings', tab: 'account' },
+    empty: { label: 'Empty + error', tab: 'dashboard' },
+    sheet: { label: 'Native sheet', tab: 'dashboard' }
+  };
+
+  let current = 'dashboard';
+  let history = [];
+  let selected = { project: data.projects[0], pro: data.pros[0], thread: data.threads[0] };
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function nav(title, { back, trailing } = {}) {
+    return `<div class="nav">${back ? `<button data-back>‹ ${esc(back)}</button>` : '<span></span>'}${trailing || ''}</div>${title ? `<h1 class="title">${esc(title)}</h1>` : ''}`;
+  }
+
+  function tabs() {
+    const t = screens[current].tab;
+    if (!t) return '';
+    const item = (id, ic, label, target) => `<button data-go="${target}" ${t === id ? 'aria-current="page"' : ''}>${icon[ic]}${label}</button>`;
+    return `<nav class="tabs" aria-label="Tabs">${item('dashboard', 'house', 'Dashboard', 'dashboard')}${item('schedule', 'calendar', 'Schedule', 'schedule')}${item('messages', 'chat', 'Messages', 'messages')}${item('account', 'person', 'Account', 'account')}</nav>`;
+  }
+
+  const render = {
+    signin: () => `${nav('')}<div class="body" style="justify-content:center">
+      <div style="display:flex;flex-direction:column;gap:6px"><h1 class="title" style="padding:0">Welcome back</h1><small style="color:var(--color-text-muted);font-size:15px">Sign in to your Aplime account.</small></div>
+      <div class="field"><label for="e">Email address</label><input id="e" type="email" value="alex@example.com" autocomplete="email"></div>
+      <div class="field"><label for="p">Password</label><input id="p" type="password" value="password" autocomplete="current-password"></div>
+      <button class="btn" data-go="dashboard">Sign in</button>
+      <button class="btn secondary">Continue with Google</button>
+      <small style="text-align:center;color:var(--color-text-muted)">New to Aplime? <a href="#" style="color:var(--color-primary)">Create an account</a></small></div>`,
+
+    dashboard: () => `${nav('Dashboard', { back: null, trailing: '<button data-go="post">Post project</button>' })}<div class="body">
+      <div class="hero"><h2>Good morning, Alex</h2><p>Marco Plumbing &amp; Heating sent a new estimate for your kitchen sink leak.</p></div>
+      <div class="metrics"><div class="metric"><b>3</b><span>Active projects</span></div><div class="metric"><b>4</b><span>Estimates</span></div><div class="metric"><b>2</b><span>Upcoming</span></div></div>
+      <p class="group-label">Your projects</p>
+      <div class="card">${data.projects.map((p, i) => `<button class="row" data-project="${i}"><div class="grow"><strong>${esc(p.title)}</strong><small>${esc(p.category)} · Posted ${esc(p.posted)}</small></div><span class="badge ${p.tone}">${esc(p.status)}</span>${icon.chev}</button>`).join('')}</div>
+      <div class="card"><button class="row" data-go="pros"><div class="grow"><strong>Find professionals</strong><small>Browse verified pros near 07054</small></div>${icon.chev}</button></div></div>`,
+
+    project: () => { const p = selected.project; return `${nav(p.title, { back: 'Dashboard' })}<div class="body">
+      <div class="card"><div class="kv"><span>Service</span><span>${esc(p.category)}</span></div><div class="kv"><span>ZIP code</span><span>${esc(p.zip)}</span></div><div class="kv"><span>Status</span><span>${esc(p.status)}</span></div><div class="kv"><span>Estimates</span><span>${p.estimates}</span></div></div>
+      <p class="group-label">Estimates</p>
+      ${p.estimates ? `<div class="card">${data.pros.slice(0, Math.min(p.estimates, 3)).map((pro, i) => `<button class="row" data-pro="${i}"><span class="avatar">${pro.initials}</span><div class="grow"><strong>${esc(pro.name)}</strong><small>Itemized · $${[420, 465, 510][i]}</small></div>${icon.chev}</button>`).join('')}</div>` : `<div class="card empty"><strong>No estimates yet</strong><small>Matched professionals will reply here.</small></div>`}
+      <button class="btn" data-sheet>Book a call</button><button class="btn secondary" data-go="conversation">Message professional</button></div>`; },
+
+    post: () => `${nav('Post a project', { back: 'Dashboard' })}<div class="body">
+      <div class="field"><label for="s">Service</label><select id="s"><option>Plumbing</option><option>Painting</option><option>Landscaping</option></select></div>
+      <div class="field"><label for="z">ZIP code</label><input id="z" inputmode="numeric" value="07054"></div>
+      <div class="field"><label for="d">Describe the job</label><textarea id="d">Slow leak under the kitchen sink, started last week.</textarea></div>
+      <div class="card"><button class="row"><div class="grow"><strong>Add photos</strong><small>Up to 10 images</small></div>${icon.chev}</button></div>
+      <button class="btn" data-go="dashboard">Post project — it's free</button></div>`,
+
+    pros: () => `${nav('Find pros', { back: 'Dashboard' })}<div class="body">
+      <div class="field"><label for="q" class="sr">Search</label><input id="q" placeholder="Search services or names"></div>
+      <div class="card">${data.pros.map((pro, i) => `<button class="row" data-pro="${i}"><span class="avatar">${pro.initials}</span><div class="grow"><strong>${esc(pro.name)}</strong><small>${esc(pro.category)} · ${pro.rating} (${pro.reviews}) · ${pro.distance}</small></div>${pro.verified ? '<span class="badge green">Verified</span>' : ''}${icon.chev}</button>`).join('')}</div></div>`,
+
+    pro: () => { const pro = selected.pro; return `${nav('', { back: 'Back' })}<div class="body">
+      <div style="display:flex;gap:14px;align-items:center"><span class="avatar" style="width:64px;height:64px;font-size:22px">${pro.initials}</span><div style="display:flex;flex-direction:column;gap:4px"><strong style="font-size:20px;color:var(--color-ink)">${esc(pro.name)}</strong><small style="color:var(--color-text-muted)">${esc(pro.category)} · ${pro.distance} away</small></div></div>
+      <div class="metrics"><div class="metric"><b>${pro.rating}</b><span>Rating</span></div><div class="metric"><b>${pro.reviews}</b><span>Reviews</span></div><div class="metric"><b>${pro.verified ? 'Yes' : 'Pending'}</b><span>ID verified</span></div></div>
+      <p class="group-label">About</p><div class="card" style="padding:14px;font-size:15px;line-height:1.5">Licensed plumbing and heating contractor serving Morris County. Video estimates available on weekdays.</div>
+      <button class="btn" data-go="conversation">Message</button><button class="btn secondary" data-sheet>Request a call</button></div>`; },
+
+    schedule: () => `${nav('Schedule')}<div class="body"><p class="group-label">Upcoming</p>
+      <div class="card">${data.schedule.map(s => `<div class="row"><div class="grow"><strong>${esc(s.what)}</strong><small>${esc(s.who)}</small><small>${esc(s.when)}</small></div><span class="badge ${s.tone}">${esc(s.label)}</span></div>`).join('')}</div>
+      <p class="group-label">Past</p><div class="card empty"><strong>No past appointments</strong><small>Completed calls and visits will appear here.</small></div></div>`,
+
+    messages: () => `${nav('Messages')}<div class="body"><div class="card">${data.threads.map((t, i) => `<button class="row" data-thread="${i}"><span class="avatar">${t.initials}</span><div class="grow"><strong>${esc(t.who)}</strong><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.last)}</small></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><small style="color:var(--color-text-subtle);font-size:12px">${t.time}</small>${t.unread ? `<span class="unread" aria-label="${t.unread} unread">${t.unread}</span>` : ''}</div></button>`).join('')}</div></div>`,
+
+    conversation: () => `${nav('', { back: 'Messages', trailing: '<button data-sheet>Call</button>' })}<div style="padding:0 16px 8px;font-weight:600;color:var(--color-ink)">${esc(selected.thread.who)}</div><div class="body"><div class="bubbles">
+      <div class="bubble them">Hi Alex — thanks for the photos. Looks like a loose P-trap fitting.</div>
+      <div class="bubble me">Great. Could you take a look on a video call first?</div>
+      <div class="bubble them">${esc(selected.thread.last)}</div></div></div>
+      <form class="composer" onsubmit="event.preventDefault()"><input aria-label="Message" placeholder="Message"><button type="submit">Send</button></form>`,
+
+    account: () => `${nav('Account')}<div class="body">
+      <div class="card"><div class="row"><span class="avatar" style="width:52px;height:52px">AR</span><div class="grow"><strong>Alex Rivera</strong><small>alex@example.com · Homeowner</small></div></div></div>
+      <div class="card"><button class="row" data-go="settings"><div class="grow"><strong>Settings</strong></div>${icon.chev}</button><button class="row"><div class="grow"><strong>Notifications</strong></div>${icon.chev}</button><button class="row"><div class="grow"><strong>Reviews</strong></div>${icon.chev}</button><button class="row"><div class="grow"><strong>Support</strong></div>${icon.chev}</button></div>
+      <button class="btn secondary" style="color:var(--color-danger)" data-go="signin">Sign out</button></div>`,
+
+    settings: () => `${nav('Settings', { back: 'Account' })}<div class="body"><p class="group-label">Contact</p>
+      <div class="card"><div class="kv"><span>Email</span><span>alex@example.com</span></div><div class="kv"><span>Phone</span><span>(973) 555-0142</span></div></div>
+      <p class="group-label">Security</p><div class="card"><button class="row"><div class="grow"><strong>Password &amp; sign-in</strong></div>${icon.chev}</button><button class="row"><div class="grow"><strong>Identity verification</strong><small>Verified with Stripe Identity</small></div><span class="badge green">Done</span></button></div>
+      <p class="group-label">Preferences</p><div class="card"><button class="row"><div class="grow"><strong>Push notifications</strong></div><span class="badge blue">On</span></button></div></div>`,
+
+    empty: () => `${nav('Dashboard')}<div class="body"><div class="error" role="alert">Couldn't load your projects. Check your connection and try again.</div>
+      <div class="card empty"><strong>No projects yet</strong><small>Post your first project to get matched with local professionals.</small></div><button class="btn" data-go="post">Post a project</button></div>`
+  };
+  render.sheet = render.dashboard;
+
+  function sheet() {
+    return `<div class="sheet-backdrop" data-close><div class="sheet" role="dialog" aria-modal="true" aria-label="Book a call"><div class="grabber"></div><h3>Book a call</h3>
+      <div class="card"><button class="row" data-close><div class="grow"><strong>Video call</strong><small>Tomorrow, 10:00 AM</small></div></button><button class="row" data-close><div class="grow"><strong>Audio call</strong><small>Tomorrow, 2:30 PM</small></div></button></div>
+      <button class="btn" data-close>Confirm</button></div></div>`;
+  }
+
+  const screenEl = document.getElementById('screen');
+  const jumpEl = document.getElementById('jump');
+
+  function go(id, push = true) {
+    if (push && current !== id) history.push(current);
+    current = id;
+    draw(id === 'sheet');
+  }
+
+  function draw(withSheet) {
+    screenEl.innerHTML = `<div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span>100%</span></div>${render[current]()}${tabs()}${withSheet ? sheet() : ''}`;
+    jumpEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.jump === current)));
+  }
+
+  jumpEl.innerHTML = Object.entries(screens).map(([id, s]) => `<button data-jump="${id}">${s.label}</button>`).join('');
+  jumpEl.addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (b) { history = []; go(b.dataset.jump, false); } });
+
+  screenEl.addEventListener('click', e => {
+    const t = e.target.closest('[data-go],[data-back],[data-project],[data-pro],[data-thread],[data-sheet],[data-close]');
+    if (!t) return;
+    if (t.hasAttribute('data-close')) { if (e.target === t || t.tagName === 'BUTTON') draw(false); return; }
+    if (t.hasAttribute('data-sheet')) { draw(true); return; }
+    if (t.hasAttribute('data-back')) { current = history.pop() || 'dashboard'; draw(false); return; }
+    if (t.dataset.project) { selected.project = data.projects[+t.dataset.project]; go('project'); return; }
+    if (t.dataset.pro) { selected.pro = data.pros[+t.dataset.pro]; go('pro'); return; }
+    if (t.dataset.thread) { selected.thread = data.threads[+t.dataset.thread]; go('conversation'); return; }
+    if (t.dataset.go) { if (t.dataset.go === screens[t.dataset.go].tab) history = []; go(t.dataset.go); }
+  });
+
+  draw(false);
+</script>
+</body>
+</html>

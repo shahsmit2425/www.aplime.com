@@ -21,6 +21,7 @@ import type { AdminSession } from "../../src/shared/admin.js";
 import { AdminConsole } from "./console.js";
 import "./styles.css";
 import "./design-system.css";
+import "./redesign.css";
 import {
   adminAuthError,
   adminLoginDestination,

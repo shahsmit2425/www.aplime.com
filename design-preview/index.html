@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Aplime redesign — review gallery (not production)</title>
+<link rel="stylesheet" href="../src/shared/tokens.css" />
+<style>
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: var(--space-6); }
+  body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); line-height: var(--leading-body); }
+  a { color: var(--color-primary); }
+  .layout { display: flex; min-height: 100vh; }
+  .side { position: sticky; top: 0; align-self: flex-start; height: 100vh; width: 260px; flex-shrink: 0; overflow-y: auto; padding: var(--space-6) var(--space-4); background: var(--color-secondary); color: var(--color-on-secondary); display: flex; flex-direction: column; gap: var(--space-6); }
+  .brand { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2); }
+  .brand strong { font-size: var(--text-lg); letter-spacing: var(--tracking-tight); }
+  .brand small { font-size: var(--text-2xs); opacity: 0.7; }
+  .side nav { display: flex; flex-direction: column; gap: var(--space-1); }
+  .side nav a { color: rgb(255 255 255 / 0.75); text-decoration: none; font-size: var(--text-sm); padding: var(--space-2); border-radius: var(--radius-sm); }
+  .side nav a:hover, .side nav a:focus-visible { background: rgb(255 255 255 / 0.08); color: var(--ap-gray-0); }
+  .side nav .sub { padding-left: var(--space-5); font-size: var(--text-xs); }
+  main { flex: 1; min-width: 0; padding: var(--space-10) var(--page-gutter) var(--space-20); display: flex; flex-direction: column; gap: var(--space-16); }
+  header.top { display: flex; flex-direction: column; gap: var(--space-3); max-width: var(--content-max); }
+  header.top h1 { margin: 0; font-size: var(--text-3xl); color: var(--color-ink); letter-spacing: var(--tracking-display); line-height: var(--leading-tight); }
+  header.top p { margin: 0; color: var(--color-text-muted); }
+  .warn { align-self: flex-start; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--color-warning-soft); color: var(--color-warning); font-size: var(--text-2xs); font-weight: var(--weight-semibold); }
+  section { display: flex; flex-direction: column; gap: var(--space-6); }
+  section > h2 { margin: 0; font-size: var(--text-2xl); color: var(--color-ink); letter-spacing: var(--tracking-tight); }
+  section > p { margin: 0; max-width: var(--content-max); color: var(--color-text-muted); }
+  .grid { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .grid.phones { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  figure { margin: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+  figure a.shot { display: block; border-radius: var(--radius-lg); overflow: hidden; border: var(--border); background: var(--color-surface); box-shadow: var(--shadow-sm); max-height: 420px; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); }
+  figcaption strong { color: var(--color-ink); }
+  figcaption span { color: var(--color-text-muted); font-size: var(--text-xs); }
+  .compare { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .panel { padding: var(--space-6); border-radius: var(--radius-lg); background: var(--color-surface); border: var(--border); display: flex; flex-direction: column; gap: var(--space-4); }
+  .panel h3 { margin: 0; font-size: var(--text-md); color: var(--color-ink); }
+  .panel ul { margin: 0; padding-left: var(--space-5); font-size: var(--text-sm); color: var(--color-text-muted); display: flex; flex-direction: column; gap: var(--space-1); }
+  .ios-frame { width: 100%; height: 900px; border: var(--border); border-radius: var(--radius-lg); background: var(--color-bg); }
+  .swatches { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .swatch { border-radius: var(--radius-md); border: var(--border); overflow: hidden; background: var(--color-surface); font-size: var(--text-2xs); }
+  .swatch i { display: block; height: 64px; }
+  .swatch div { padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; }
+  .swatch b { color: var(--color-ink); font-weight: var(--weight-semibold); }
+  .swatch code { color: var(--color-text-muted); }
+  .type-row { display: flex; align-items: baseline; gap: var(--space-6); padding: var(--space-3) 0; border-bottom: var(--border); }
+  .type-row code { width: 120px; flex-shrink: 0; font-size: var(--text-2xs); color: var(--color-text-subtle); }
+  .type-row span { color: var(--color-ink); line-height: var(--leading-tight); }
+  .scale { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; }
+  .scale div { display: flex; flex-direction: column; gap: var(--space-1); align-items: center; font-size: var(--text-2xs); color: var(--color-text-muted); }
+  .scale i { display: block; background: var(--color-primary-soft-strong); border: 1px solid var(--color-primary); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .btn { font: inherit; font-size: var(--text-sm); font-weight: var(--weight-semibold); min-height: var(--control-md); padding: 0 var(--space-5); border-radius: var(--radius-md); border: 1px solid transparent; cursor: pointer; transition: background var(--duration-fast) var(--ease-standard); }
+  .btn.primary { background: var(--color-primary); color: var(--color-on-primary); }
+  .btn.primary:hover { background: var(--color-primary-hover); }
+  .btn.secondary { background: var(--color-surface); color: var(--color-ink); border-color: var(--color-border-strong); }
+  .btn.dark { background: var(--color-secondary); color: var(--color-on-secondary); }
+  .btn.ghost { background: none; color: var(--color-primary); }
+  .btn.danger { background: var(--color-danger); color: var(--color-on-primary); }
+  .btn:focus-visible { outline: none; box-shadow: var(--ring-focus); }
+  .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+  .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px; flex: 1; }
+  .field label { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
+  .field input, .field select { font: inherit; font-size: var(--text-base); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); border: var(--border-strong); background: var(--color-surface); color: var(--color-ink); }
+  .field input:focus { outline: none; border-color: var(--color-focus); box-shadow: var(--ring-focus); }
+  .field.invalid input { border-color: var(--color-danger); }
+  .field small { font-size: var(--text-2xs); color: var(--color-text-muted); }
+  .field.invalid small { color: var(--color-danger); }
+  .badge { padding: 2px var(--space-3); border-radius: var(--radius-pill); font-size: var(--text-2xs); font-weight: var(--weight-semibold); }
+  .badge.neutral { background: var(--color-surface-muted); color: var(--color-text-muted); }
+  .badge.info { background: var(--color-info-soft); color: var(--color-info); }
+  .badge.success { background: var(--color-success-soft); color: var(--color-success); }
+  .badge.warning { background: var(--color-warning-soft); color: var(--color-warning); }
+  .badge.danger { background: var(--color-danger-soft); color: var(--color-danger); }
+  .alert { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-size: var(--text-sm); flex: 1; min-width: 240px; }
+  .alert.info { background: var(--color-info-soft); color: var(--color-info); }
+  .alert.danger { background: var(--color-danger-soft); color: var(--color-danger); }
+  .demo-card { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--color-surface); border: var(--border); box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px; flex: 1; }
+  .demo-card strong { color: var(--color-ink); }
+  .demo-card small { color: var(--color-text-muted); }
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); background: var(--color-surface); border: var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  th { text-align: left; padding: var(--space-3) var(--space-4); background: var(--color-surface-muted); color: var(--color-text-muted); font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: var(--tracking-caps); font-weight: var(--weight-semibold); }
+  td { padding: var(--space-3) var(--space-4); border-top: var(--border); color: var(--color-ink); }
+  @media (max-width: 860px) {
+    .layout { flex-direction: column; }
+    .side { position: static; width: 100%; height: auto; }
+    .side nav { flex-direction: row; flex-wrap: wrap; }
+    .side nav .sub { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="brand"><strong>Aplime redesign</strong><small>Review gallery · not deployed</small></div>
+    <nav aria-label="Gallery sections">
+      <a href="#desktop">Desktop website</a>
+      <a href="#mobile">Mobile website</a>
+      <a href="#android">Android application</a>
+      <a href="#ios">Native iOS previews</a>
+      <a class="sub" href="ios/index.html">Open full-screen iOS preview</a>
+      <a href="#admin">Admin application</a>
+      <a href="#components">Shared components</a>
+      <a href="#system">Design system</a>
+      <a class="sub" href="#color">Color</a>
+      <a class="sub" href="#type">Typography</a>
+      <a class="sub" href="#space">Spacing &amp; radius</a>
+      <a href="#before">Before / after</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="top">
+      <span class="warn">Isolated review asset — excluded from every production build</span>
+      <h1>One design language across web, Android, iOS and admin.</h1>
+      <p>Screens below were captured from the running redesign on branch <code>redesign/universal-design-system</code>. Every color, type size, spacing step and radius comes from <code>src/shared/tokens.css</code>, which this page also loads, so the specimens stay in step with production.</p>
+    </header>
+
+    <section id="desktop" aria-labelledby="desktop-h">
+      <h2 id="desktop-h">Desktop website</h2>
+      <p>1280px viewport. Public marketing pages and the authenticated workspace entry share one header, type scale and card system.</p>
+      <div class="grid">
+        <figure><a class="shot" href="screens/desktop-home.png"><img src="screens/desktop-home.png" alt="Redesigned homepage at desktop width, full page" loading="lazy"></a><figcaption><strong>Home</strong><span>/ — search hero, category grid, how it works, FAQ, pro CTA</span></figcaption></figure>
+        <figure><a class="shot" href="screens/desktop-services.png"><img src="screens/desktop-services.png" alt="Services directory at desktop width" loading="lazy"></a><figcaption><strong>Explore services</strong><span>/services — directory cards</span></figcaption></figure>
+        <figure><a class="shot" href="screens/desktop-pros.png"><img src="screens/desktop-pros.png" alt="For Professionals pricing page at desktop width" loading="lazy"></a><figcaption><strong>For professionals</strong><span>/for-professionals — membership pricing</span></figcaption></figure>
+        <figure><a class="shot" href="screens/desktop-login.png"><img src="screens/desktop-login.png" alt="Workspace sign-in at desktop width" loading="lazy"></a><figcaption><strong>Workspace sign-in</strong><span>/app/login — split auth layout</span></figcaption></figure>
+      </div>
+    </section>
+
+    <section id="mobile" aria-labelledby="mobile-h">
+      <h2 id="mobile-h">Mobile website</h2>
+      <p>390 × 844 viewport. Stacked search, 44px minimum touch targets, full-width primary actions and 16px inputs (prevents iOS Safari zoom).</p>
+      <div class="grid phones">
+        <figure><a class="shot" href="screens/mobile-home.png"><img src="screens/mobile-home.png" alt="Homepage on a phone" loading="lazy"></a><figcaption><strong>Home</strong><span>Stacked service + ZIP search</span></figcaption></figure>
+        <figure><a class="shot" href="screens/mobile-login.png"><img src="screens/mobile-login.png" alt="Sign-in on a phone" loading="lazy"></a><figcaption><strong>Sign-in</strong><span>Compressed brand band, single-column form</span></figcaption></figure>
+      </div>
+    </section>
+
+    <section id="android" aria-labelledby="android-h">
+      <h2 id="android-h">Android application</h2>
+      <p>The Android app is the existing Capacitor shell around the same web bundle, so it inherits the mobile website screens above. <code>src/redesign-mobile.css</code> adds the native-only layer below. No Capacitor plugin, bridge or config file was changed.</p>
+      <div class="compare">
+        <div class="panel"><h3>What the Android layer changes</h3><ul>
+          <li>Bottom tab bar with safe-area inset padding (<code>env(safe-area-inset-bottom)</code>) and an active-tab indicator.</li>
+          <li>Compact cards, 48dp list rows and 44px minimum controls.</li>
+          <li>16px form inputs, <code>scroll-margin</code> so focused fields clear the soft keyboard.</li>
+          <li>Full-height sheets and dialogs that respect status-bar and gesture-bar insets.</li>
+          <li>Reduced-motion and coarse-pointer handling.</li>
+        </ul></div>
+        <div class="panel"><h3>Validation status</h3><ul>
+          <li>Verified in a 390px browser viewport (same WebView bundle).</li>
+          <li>Not built or run on an Android device or emulator in this workspace; run <code>npx cap sync android</code> and test in Android Studio before release.</li>
+        </ul></div>
+      </div>
+    </section>
+
+    <section id="ios" aria-labelledby="ios-h">
+      <h2 id="ios-h">Native iOS previews</h2>
+      <p>Interactive browser mock of the SwiftUI screens, with fictional data. It's a visual reference only; the shipped app stays native SwiftUI. Tap rows, tabs and buttons, or use the screen list beside the phone.</p>
+      <iframe class="ios-frame" src="ios/index.html" title="Interactive iOS design preview"></iframe>
+    </section>
+
+    <section id="admin" aria-labelledby="admin-h">
+      <h2 id="admin-h">Admin application</h2>
+      <p>The admin app now loads the shared tokens. It drops the blue gradient header, gold accents and Georgia serif headings for a flat white top bar, navy sidebar and denser tables. Permissions and controls are unchanged.</p>
+      <div class="grid">
+        <figure><a class="shot" href="screens/admin-signin.png"><img src="screens/admin-signin.png" alt="Admin sign-in with step indicator" loading="lazy"></a><figcaption><strong>Administrator sign-in</strong><span>Four-step auth indicator · API not configured in this workspace</span></figcaption></figure>
+        <div class="panel"><h3>Dashboard, tables and moderation</h3><ul>
+          <li>Navy sidebar, 2px primary indicator on the active item.</li>
+          <li>Tables: 13px rows, sticky uppercase headers, zebra-free hairlines.</li>
+          <li>Status chips use the semantic success, warning and danger tokens.</li>
+          <li>Not captured here: these screens need the admin API and an approved administrator session.</li>
+        </ul></div>
+      </div>
+    </section>
+
+    <section id="components" aria-labelledby="components-h">
+      <h2 id="components-h">Shared components</h2>
+      <p>Specimens drawn from the shared tokens. The web, admin and iOS implementations all map to these.</p>
+      <div class="panel"><h3>Buttons</h3><div class="row">
+        <button class="btn primary">Primary</button><button class="btn secondary">Secondary</button><button class="btn dark">Dark</button><button class="btn ghost">Text action</button><button class="btn danger">Destructive</button><button class="btn primary" disabled>Disabled</button>
+      </div></div>
+      <div class="panel"><h3>Form fields</h3><div class="row">
+        <div class="field"><label for="f1">Email address</label><input id="f1" type="email" placeholder="you@example.com"><small>We'll send a verification link.</small></div>
+        <div class="field invalid"><label for="f2">ZIP code</label><input id="f2" value="0705" aria-invalid="true" aria-describedby="f2e"><small id="f2e">Enter a 5-digit New Jersey ZIP code.</small></div>
+        <div class="field"><label for="f3">Service</label><select id="f3"><option>Plumbing</option><option>Painting</option></select></div>
+      </div></div>
+      <div class="panel"><h3>Status badges &amp; alerts</h3><div class="row">
+        <span class="badge neutral">Draft</span><span class="badge info">Estimates in</span><span class="badge success">Verified</span><span class="badge warning">Pending review</span><span class="badge danger">Suspended</span>
+      </div><div class="row"><div class="alert info" role="status">Your estimate was sent to the homeowner.</div><div class="alert danger" role="alert">We couldn't save your changes. Try again.</div></div></div>
+      <div class="panel"><h3>Cards</h3><div class="row">
+        <div class="demo-card"><strong>Kitchen sink leak</strong><small>Plumbing · 07054 · 3 estimates</small></div>
+        <div class="demo-card"><strong>Marco Plumbing &amp; Heating</strong><small>4.9 · 128 reviews · Identity verified</small></div>
+      </div></div>
+      <div class="panel"><h3>Data table (admin density)</h3>
+        <table><thead><tr><th scope="col">Business</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Submitted</th></tr></thead>
+        <tbody><tr><td>Garden State Painters</td><td>Painting</td><td><span class="badge warning">Pending review</span></td><td>Mar 11</td></tr><tr><td>Parsippany Lawn Co.</td><td>Landscaping</td><td><span class="badge success">Approved</span></td><td>Mar 9</td></tr></tbody></table>
+      </div>
+    </section>
+
+    <section id="system" aria-labelledby="system-h">
+      <h2 id="system-h">Design system</h2>
+      <p>Source of truth: <code>src/shared/tokens.css</code> (web and admin) and its mirror <code>apps/ios/Sources/NativeDesign.swift</code> (SwiftUI). Full documentation is in <code>docs/DESIGN_SYSTEM.md</code>.</p>
+      <div class="panel" id="color"><h3>Color</h3><div class="swatches" id="swatches"></div></div>
+      <div class="panel" id="type"><h3>Typography</h3><div id="types"></div></div>
+      <div class="panel" id="space"><h3>Spacing &amp; radius</h3><div class="scale" id="spaces"></div><div class="scale" id="radii"></div></div>
+    </section>
+
+    <section id="before" aria-labelledby="before-h">
+      <h2 id="before-h">Before / after</h2>
+      <div class="grid">
+        <figure><a class="shot" href="screens/before-desktop-home.png"><img src="screens/before-desktop-home.png" alt="Homepage before the redesign" loading="lazy"></a><figcaption><strong>Before</strong><span>Homepage on development</span></figcaption></figure>
+        <figure><a class="shot" href="screens/desktop-home.png"><img src="screens/desktop-home.png" alt="Homepage after the redesign" loading="lazy"></a><figcaption><strong>After</strong><span>Homepage on the redesign branch</span></figcaption></figure>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+  const css = getComputedStyle(document.documentElement);
+  const v = n => css.getPropertyValue(n).trim();
+  const colors = ['--color-primary', '--color-primary-hover', '--color-primary-soft', '--color-secondary', '--color-ink', '--color-text', '--color-text-muted', '--color-bg', '--color-surface', '--color-surface-muted', '--color-border', '--color-border-strong', '--color-success', '--color-warning', '--color-danger'];
+  document.getElementById('swatches').innerHTML = colors.map(n => `<div class="swatch"><i style="background:var(${n})"></i><div><b>${n.replace('--color-', '')}</b><code>${v(n)}</code></div></div>`).join('');
+  const types = ['--text-display', '--text-3xl', '--text-2xl', '--text-xl', '--text-lg', '--text-md', '--text-base', '--text-sm', '--text-xs', '--text-2xs'];
+  document.getElementById('types').innerHTML = types.map(n => `<div class="type-row"><code>${n.replace('--text-', '')}</code><span style="font-size:var(${n});font-weight:${n.includes('xl') || n.includes('display') ? 700 : 400}">Get your home project done right</span></div>`).join('');
+  document.getElementById('spaces').innerHTML = ['1', '2', '3', '4', '6', '8', '12', '16'].map(n => `<div><i style="width:var(--space-${n});height:var(--space-${n})"></i>space-${n}</div>`).join('');
+  document.getElementById('radii').innerHTML = ['xs', 'sm', 'md', 'lg', 'xl', 'pill'].map(n => `<div><i style="width:56px;height:56px;border-radius:var(--radius-${n})"></i>radius-${n}</div>`).join('');
+</script>
+</body>
+</html>
