@@ -4,7 +4,6 @@ import {
   CalendarCheck,
   CalendarDays,
   Check,
-  CircleCheck,
   CircleDollarSign,
   ClipboardList,
   FileCheck,
@@ -172,10 +171,27 @@ export function HomePage() {
               action="/app/projects/new"
               method="get"
             >
-              <label className="sr-only" htmlFor="hero-project-zip">
-                Where is your project? Enter a ZIP code
-              </label>
               <span className="landing-zip-field">
+                <label className="landing-zip-label" htmlFor="hero-project-service">
+                  Service
+                </label>
+                <select
+                  id="hero-project-service"
+                  name="category"
+                  defaultValue=""
+                >
+                  <option value="">Any home service</option>
+                  {categories.map((c) => (
+                    <option value={c} key={c}>
+                      {serviceName(c)}
+                    </option>
+                  ))}
+                </select>
+              </span>
+              <span className="landing-zip-field">
+                <label className="landing-zip-label" htmlFor="hero-project-zip">
+                  ZIP code
+                </label>
                 <MapPin size={19} aria-hidden="true" />
                 <input
                   id="hero-project-zip"
@@ -185,7 +201,7 @@ export function HomePage() {
                   pattern="[0-9]{5}"
                   maxLength={5}
                   required
-                  placeholder="Enter ZIP code (e.g., 07054)"
+                  placeholder="e.g. 07054"
                 />
               </span>
               <button type="submit">
@@ -252,24 +268,6 @@ export function HomePage() {
                 </div>
               </div>
             </div>
-            <ul className="landing-call-steps" aria-label="On a video call">
-              <li>
-                <CircleCheck size={16} aria-hidden="true" />
-                Discuss your project
-              </li>
-              <li>
-                <CircleCheck size={16} aria-hidden="true" />
-                Show the area live
-              </li>
-              <li>
-                <CircleCheck size={16} aria-hidden="true" />
-                Get a written estimate
-              </li>
-              <li>
-                <CircleCheck size={16} aria-hidden="true" />
-                Decide when you’re ready
-              </li>
-            </ul>
           </div>
         </div>
       </section>
@@ -416,30 +414,6 @@ export function HomePage() {
               </li>
             ))}
           </ul>
-        </div>
-        <div className="landing-phone" aria-hidden="true">
-          <div className="landing-phone-screen">
-            <b>Your Project</b>
-            <ol>
-              <li>
-                <CircleCheck size={18} />
-                Project posted
-              </li>
-              <li>
-                <CircleCheck size={18} />
-                Video call scheduled
-              </li>
-              <li>
-                <CircleCheck size={18} />
-                Estimate received
-              </li>
-              <li className="landing-phone-next">
-                <CalendarCheck size={18} />
-                Appointment
-              </li>
-            </ol>
-            <span>Compare estimates</span>
-          </div>
         </div>
         <div className="landing-pro">
           <h2>

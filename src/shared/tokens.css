@@ -1,0 +1,179 @@
+/*
+ * Aplime universal design tokens.
+ *
+ * Single source of truth for the website, the Capacitor Android app (same
+ * bundle) and the admin console. apps/ios/Sources/NativeDesign.swift mirrors
+ * these values one-to-one; keep both in sync (see docs/DESIGN_SYSTEM.md).
+ *
+ * Breakpoints cannot be custom properties inside media queries, so they are
+ * documented here and used literally:
+ *   --bp-sm 480px · --bp-md 768px · --bp-lg 1024px · --bp-xl 1280px
+ */
+:root {
+  color-scheme: light;
+
+  /* Palette (raw). Royal blue + navy on white and cool light gray. */
+  --ap-blue-50: #eef3ff;
+  --ap-blue-100: #dde6ff;
+  --ap-blue-200: #bccdff;
+  --ap-blue-500: #3a64f0;
+  --ap-blue-600: #1f4fe0;
+  --ap-blue-700: #1940bd;
+  --ap-blue-800: #143396;
+  --ap-navy-950: #0a1530;
+  --ap-navy-900: #111d3d;
+  --ap-navy-700: #2b3756;
+  --ap-slate-600: #4a5570;
+  --ap-slate-500: #646e86;
+  --ap-gray-0: #ffffff;
+  --ap-gray-25: #f7f8fa;
+  --ap-gray-50: #f1f3f7;
+  --ap-gray-100: #e6e9ef;
+  --ap-gray-200: #d5dae3;
+  --ap-gray-300: #b9c0cd;
+
+  /* Status (never used as brand color). */
+  --ap-success-700: #0d7349;
+  --ap-success-50: #e7f5ee;
+  --ap-warning-700: #8f5300;
+  --ap-warning-50: #fdf3e2;
+  --ap-danger-700: #bf2a1f;
+  --ap-danger-600: #d23a2e;
+  --ap-danger-50: #fdeceb;
+  --ap-info-700: var(--ap-blue-700);
+  --ap-info-50: var(--ap-blue-50);
+
+  /* Semantic color roles. Components use these, never raw hex. */
+  --color-bg: var(--ap-gray-25);
+  --color-surface: var(--ap-gray-0);
+  --color-surface-muted: var(--ap-gray-50);
+  --color-surface-raised: var(--ap-gray-0);
+  --color-ink: var(--ap-navy-950);
+  --color-text: var(--ap-navy-700);
+  --color-text-muted: var(--ap-slate-600);
+  --color-text-subtle: var(--ap-slate-500);
+  --color-border: var(--ap-gray-100);
+  --color-border-strong: var(--ap-gray-200);
+  --color-primary: var(--ap-blue-600);
+  --color-primary-hover: var(--ap-blue-700);
+  --color-primary-pressed: var(--ap-blue-800);
+  --color-primary-soft: var(--ap-blue-50);
+  --color-primary-soft-strong: var(--ap-blue-100);
+  --color-on-primary: var(--ap-gray-0);
+  --color-secondary: var(--ap-navy-900);
+  --color-on-secondary: var(--ap-gray-0);
+  --color-focus: var(--ap-blue-500);
+  --color-overlay: rgb(10 21 48 / 0.48);
+  --color-success: var(--ap-success-700);
+  --color-success-soft: var(--ap-success-50);
+  --color-warning: var(--ap-warning-700);
+  --color-warning-soft: var(--ap-warning-50);
+  --color-danger: var(--ap-danger-700);
+  --color-danger-soft: var(--ap-danger-50);
+  --color-info: var(--ap-info-700);
+  --color-info-soft: var(--ap-info-50);
+
+  /* Typography. Inter where installed, otherwise the platform UI face
+     (SF Pro on Apple, Roboto on Android, Segoe UI on Windows). */
+  --font-sans:
+    Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --text-2xs: 0.75rem; /* 12 — badges/meta only, never body */
+  --text-xs: 0.8125rem; /* 13 */
+  --text-sm: 0.875rem; /* 14 */
+  --text-base: 1rem; /* 16 */
+  --text-md: 1.125rem; /* 18 */
+  --text-lg: 1.25rem; /* 20 */
+  --text-xl: 1.5rem; /* 24 */
+  --text-2xl: 1.875rem; /* 30 */
+  --text-3xl: 2.375rem; /* 38 */
+  --text-display: clamp(2.25rem, 1.4rem + 3.2vw, 3.75rem);
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-body: 1.55;
+  --tracking-tight: -0.025em;
+  --tracking-display: -0.035em;
+  --tracking-caps: 0.08em;
+
+  /* Spacing: 4px grid. */
+  --space-0: 0;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --page-gutter: clamp(1rem, 0.5rem + 2.5vw, 2.5rem);
+  --page-max: 1240px;
+  --content-max: 760px;
+
+  /* Borders and radii. Restrained: no pill-shaped cards. */
+  --border-width: 1px;
+  --border: var(--border-width) solid var(--color-border);
+  --border-strong: var(--border-width) solid var(--color-border-strong);
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  /* Elevation. One subtle level for cards, one for floating UI. */
+  --shadow-none: none;
+  --shadow-xs: 0 1px 2px rgb(10 21 48 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(10 21 48 / 0.04), 0 2px 8px rgb(10 21 48 / 0.05);
+  --shadow-md: 0 4px 12px rgb(10 21 48 / 0.06), 0 12px 32px -12px rgb(10 21 48 / 0.14);
+  --shadow-lg: 0 24px 64px -16px rgb(10 21 48 / 0.3);
+  --ring-focus: 0 0 0 3px rgb(58 100 240 / 0.32);
+
+  /* Control sizing (touch targets ≥ 44px on touch devices). */
+  --control-sm: 36px;
+  --control-md: 44px;
+  --control-lg: 52px;
+  --icon-sm: 16px;
+  --icon-md: 20px;
+  --icon-lg: 24px;
+
+  /* Motion. Short and functional; disabled under reduced motion. */
+  --duration-instant: 80ms;
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1.1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layering. */
+  --z-sticky: 20;
+  --z-header: 40;
+  --z-dropdown: 60;
+  --z-overlay: 80;
+  --z-modal: 90;
+  --z-toast: 100;
+
+  /* Native safe areas (Capacitor / iOS web views). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0ms;
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}

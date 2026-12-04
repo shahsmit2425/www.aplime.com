@@ -14,6 +14,7 @@ import "./moments.css";
 import "./business-account.css";
 import "./account-settings.css";
 import "./landing.css";
+import "./redesign.css";
 // Retire the legacy preview's browser-only fictional data.
 try {
   localStorage.removeItem("servicetones-preview-v1");
