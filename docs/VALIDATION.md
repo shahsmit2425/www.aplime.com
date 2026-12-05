@@ -1,3 +1,11 @@
+## 2026-12-05 — Design environment setup (documentation only)
+
+Added the Anthropic `frontend-design` skill under `.github/skills/frontend-design/`, `DESIGN.md` and `docs/DESIGN_ENVIRONMENT.md`. No application, server, workflow or configuration files changed.
+
+Verified: Playwright browser tools can resize to a phone viewport, capture a screenshot and return it for inspection, using an inline test page.
+
+Not verified: dependency installation was not permitted in the session, so typecheck, tests and build were not run and the website was not started or captured. The skill could not be loaded in the session that created it. No macOS workflow was run; iOS screenshot automation does not exist yet. Details and required follow-up are in `docs/DESIGN_ENVIRONMENT.md`.
+
 ## 2026-12-02 — Native iOS presentation refresh
 
 All native form/list screens now use shared Aplime presentation containers, website-aligned blue, adaptive navy text, pale canvas, outlined list cards, consistent section spacing and native controls. Dashboard adds real active-project/unread-message counts, project/account/authentication headers and status badges; chat bubbles use a high-contrast blue outgoing treatment. Navigation, API requests, server rules and environment mapping are unchanged. The shared components support system Dynamic Type and dark mode; dashboard metrics adapt to available width. No new dependency, migration or environment variable.

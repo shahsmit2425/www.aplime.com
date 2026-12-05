@@ -12,3 +12,4 @@
 - Update docs/ENVIRONMENT_VARIABLES.md whenever configuration changes. Keep private keys out of the public config allowlist.
 - Run npm run typecheck, npm test and npm run build for meaningful code changes. Run npx cap sync after client/native dependency changes.
 - Do not claim external deployment, integration or signed native verification without evidence. Document any untested boundary in docs/VALIDATION.md.
+- UI redesign work is the exception to the first rule: branch from design and open pull requests into design only. Follow DESIGN.md, use the frontend-design skill in .github/skills, and see docs/DESIGN_ENVIRONMENT.md for preview and screenshot steps.
