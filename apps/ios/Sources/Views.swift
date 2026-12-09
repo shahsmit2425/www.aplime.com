@@ -8,34 +8,52 @@ struct SignInView: View {
     @State private var password = ""
     var body: some View {
         NavigationStack {
-            AplimeForm {
-                Section { NativeHero(title: "Welcome to Aplime", subtitle: "Your home projects, trusted local professionals, and conversations — together.") }
-                Section {
-                    TextField("Email", text: $email).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Password", text: $password).textContentType(.password)
+            NativeAuthScreen(title: "Welcome back", subtitle: "Sign in to your home projects, trusted local professionals, and conversations.") {
+                NativeField(label: "Email address") {
+                    TextField("", text: $email).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Email address")
                 }
-                Section {
-                    Button("Sign in") { Task { await session.signIn(email: email, password: password) } }
-                        .buttonStyle(NativePrimaryButton()).disabled(email.isEmpty || password.isEmpty || session.busy)
-                }.nativeBareRow()
-                Section {
-                    Button("Continue with Google") { Task { await session.googleSignIn() } }.disabled(session.busy)
-                    Button("Forgot password?") { Task { await session.resetPassword(email: email) } }.disabled(email.isEmpty || session.busy)
-                } footer: {
-                    Text("Enter your email above to reset your password.")
+                NativePasswordField(label: "Password", text: $password)
+                HStack {
+                    Spacer()
+                    Button("Forgot password?") {
+                        if email.isEmpty { session.notice = "Enter your email address, then choose Forgot password." }
+                        else { Task { await session.resetPassword(email: email) } }
+                    }.font(.subheadline.weight(.semibold)).disabled(session.busy)
                 }
-                Section {
-                    NavigationLink("Create an account") { NativeRegistrationView() }
-                    if allowProjectStart { NavigationLink("Start a project — sign in before publishing", destination: PostProjectView()) }
-                    NavigationLink("Send feedback", destination: NativeFeedback())
-                } footer: {
-                    if session.api.config.environment != "production" {
-                        Text(session.api.config.environment.capitalized + " environment")
-                    }
+                Button("Sign in") { Task { await session.signIn(email: email, password: password) } }
+                    .buttonStyle(NativePrimaryButton()).disabled(email.isEmpty || password.isEmpty || session.busy)
+                HStack(spacing: 12) {
+                    Rectangle().fill(NativePalette.border).frame(height: 1)
+                    Text("or").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Rectangle().fill(NativePalette.border).frame(height: 1)
+                }.accessibilityHidden(true)
+                Button("Continue with Google") { Task { await session.googleSignIn() } }
+                    .buttonStyle(NativeSecondaryButton()).disabled(session.busy)
+                if session.busy { ProgressView().frame(maxWidth: .infinity) }
+                HStack(spacing: 4) {
+                    Text("New to Aplime?").foregroundStyle(.secondary)
+                    NavigationLink("Create an account") { NativeRegistrationView() }.fontWeight(.semibold)
+                }.font(.subheadline).frame(maxWidth: .infinity).padding(.top, 4)
+                if allowProjectStart {
+                    NavigationLink { PostProjectView() } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "square.and.pencil").font(.body.weight(.medium)).foregroundStyle(NativePalette.blue)
+                                .frame(width: 40, height: 40).background(NativePalette.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Start a project").font(.headline).foregroundStyle(NativePalette.ink)
+                                Text("Describe the job now and sign in before publishing.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }.nativeCard()
+                    }.buttonStyle(.plain)
                 }
-                if session.busy { ProgressView() }
+                NavigationLink("Send feedback") { NativeFeedback() }.font(.subheadline).frame(maxWidth: .infinity)
+                if session.api.config.environment != "production" {
+                    Text(session.api.config.environment.capitalized + " environment").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
             }
-            .navigationTitle("Sign in").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Sign in").toolbar(.hidden, for: .navigationBar)
         }
     }
 }
@@ -44,22 +62,19 @@ struct VerificationView: View {
     @EnvironmentObject private var session: SessionStore
     var body: some View {
         NavigationStack {
-            AplimeForm {
-                Section { NativeHero(title: "Check your inbox", subtitle: "Verify your email to access your projects and messages.") }
-                Section {
-                    Button("I've verified my email") { Task { await session.checkVerification() } }.buttonStyle(NativePrimaryButton())
-                }.nativeBareRow().disabled(session.busy)
-                Section {
-                    Button("Send verification email") {
-                        Task { await session.perform {
-                            try await Auth.auth().currentUser?.sendEmailVerification()
-                            session.notice = "Check your inbox for your verification email."
-                        } }
-                    }
-                    Button("Sign out") { Task { await session.signOut() } }
-                }.disabled(session.busy)
-                Section { NavigationLink("Send feedback", destination: NativeFeedback()) }
-            }.navigationTitle("Verify email").navigationBarTitleDisplayMode(.inline)
+            NativeAuthScreen(title: "Check your inbox", subtitle: "Verify your email to access your projects and messages.") {
+                Button("I've verified my email") { Task { await session.checkVerification() } }.buttonStyle(NativePrimaryButton())
+                Button("Send verification email") {
+                    Task { await session.perform {
+                        try await Auth.auth().currentUser?.sendEmailVerification()
+                        session.notice = "Check your inbox for your verification email."
+                    } }
+                }.buttonStyle(NativeSecondaryButton())
+                Button("Sign out") { Task { await session.signOut() } }.font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.top, 4)
+                NavigationLink("Send feedback") { NativeFeedback() }.font(.subheadline).frame(maxWidth: .infinity)
+            }
+            .disabled(session.busy)
+            .navigationTitle("Verify email").toolbar(.hidden, for: .navigationBar)
         }
     }
 }
@@ -70,26 +85,25 @@ struct AccountSetupView: View {
     @State private var role = "customer"
     var body: some View {
         NavigationStack {
-            AplimeForm {
-                Section {
-                    TextField("Your name", text: $name).textContentType(.name)
+            NativeAuthScreen(title: "Finish your account", subtitle: "Tell us your name and how you will use Aplime.") {
+                NativeField(label: "Your name") {
+                    TextField("", text: $name).textContentType(.name).accessibilityLabel("Your name")
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Account type").font(.subheadline.weight(.semibold)).foregroundStyle(NativePalette.ink)
                     Picker("Account type", selection: $role) {
                         Text("Customer").tag("customer")
                         Text("Professional").tag("pro")
-                    }
-                } footer: {
-                    Text("Professionals must complete their business profile and approval steps before responding to projects.")
+                    }.pickerStyle(.segmented)
+                    Text("Professionals must complete their business profile and approval steps before responding to projects.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Section {
-                    Button("Create account") { Task { await session.completeAccount(name: name.trimmingCharacters(in: .whitespacesAndNewlines), role: role) } }
-                        .buttonStyle(NativePrimaryButton())
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || session.busy)
-                }.nativeBareRow()
-                Section {
-                    Button("Sign out") { Task { await session.signOut() } }
-                    NavigationLink("Send feedback", destination: NativeFeedback())
-                }
-            }.navigationTitle("Your account")
+                Button("Create account") { Task { await session.completeAccount(name: name.trimmingCharacters(in: .whitespacesAndNewlines), role: role) } }
+                    .buttonStyle(NativePrimaryButton())
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || session.busy)
+                Button("Sign out") { Task { await session.signOut() } }.font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.top, 4)
+                NavigationLink("Send feedback") { NativeFeedback() }.font(.subheadline).frame(maxWidth: .infinity)
+            }
+            .navigationTitle("Your account").toolbar(.hidden, for: .navigationBar)
         }
     }
 }
@@ -105,53 +119,141 @@ struct MainTabs: View {
     }
 }
 
+struct NativeService: Identifiable {
+    let category: String
+    let title: String
+    var id: String { category }
+    var slug: String { category.lowercased().replacingOccurrences(of: " ", with: "-") }
+    static let all = [
+        NativeService(category: "Handyman", title: "Handyman"), NativeService(category: "Cleaning", title: "Cleaning"),
+        NativeService(category: "Plumbing", title: "Plumbing"), NativeService(category: "Electrical", title: "Electrical"),
+        NativeService(category: "Painting", title: "Painting"), NativeService(category: "Landscaping", title: "Landscaping"),
+        NativeService(category: "Junk Removal", title: "Junk removal"), NativeService(category: "HVAC", title: "Heating & cooling"),
+        NativeService(category: "Roofing", title: "Roofing"), NativeService(category: "Tree Services", title: "Tree services"),
+        NativeService(category: "Appliance Repair", title: "Appliance repair"), NativeService(category: "Pest Control", title: "Pest control"),
+    ]
+}
+
+/// Service photo card using the same images as the website's service grid.
+struct NativeServiceCard: View {
+    @EnvironmentObject private var session: SessionStore
+    let service: NativeService
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AsyncImage(url: session.api.config.siteURL.appendingPathComponent("services").appendingPathComponent(service.slug + ".webp")) { phase in
+                if let image = phase.image { image.resizable().scaledToFill() }
+                else { Image(systemName: "wrench.and.screwdriver").foregroundStyle(NativePalette.blue.opacity(0.6)) }
+            }
+            .frame(width: 148, height: 96).background(NativePalette.blue.opacity(0.08)).clipped().accessibilityHidden(true)
+            Text(service.title).font(.subheadline.weight(.semibold)).foregroundStyle(NativePalette.ink).lineLimit(1)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+        }
+        .frame(width: 148, alignment: .leading)
+        .background(NativePalette.surface).clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(NativePalette.border))
+        .shadow(color: NativePalette.blue.opacity(0.07), radius: 10, x: 0, y: 4)
+    }
+}
+
 struct ProjectsView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var status = "all"
+    private let statuses = ["all", "requested", "quoted", "booked", "in_progress", "paused", "completed", "cancelled", "disputed"]
+    private var role: String { session.workspace?.user.role ?? "customer" }
+    private var emptyTitle: String { status == "all" ? "No projects yet" : "No projects with this status" }
     private var projects: [Project] {
         (session.workspace?.projects ?? []).filter { status == "all" || $0.status == status }
     }
+    private var leads: [Project] {
+        (session.workspace?.leads ?? []).filter { status == "all" || $0.status == status }
+    }
     var body: some View {
         NavigationStack {
-            AplimeList {
-                Section {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    if role == "customer" { customerBanner; services } else if role == "pro" { professionalBanner }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) { dashboardMetrics }
                         VStack(spacing: 12) { dashboardMetrics }
                     }
-                } footer: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        NativeHeading("Your projects")
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(statuses, id: \.self) { value in
+                                    NativeChip(title: value == "all" ? "All" : value.replacingOccurrences(of: "_", with: " ").capitalized, selected: status == value) { status = value }
+                                }
+                            }
+                        }.scrollClipDisabled()
+                    }
+                    projectSection("Active projects", items: projects.filter(\.isActive))
+                    if role == "pro" { projectSection("Available projects", items: leads) }
+                    projectSection("Past projects", items: projects.filter { !$0.isActive })
+                    if projects.isEmpty && (role != "pro" || leads.isEmpty) {
+                        ContentUnavailableView(emptyTitle, systemImage: "briefcase", description: Text("Your projects will appear here when available."))
+                            .frame(maxWidth: .infinity)
+                    }
                     if session.api.config.environment != "production" {
-                        Text(session.api.config.environment.capitalized + " environment").padding(.horizontal, 4).padding(.top, 8)
-                    }
-                }.nativeBareRow()
-                Picker("Project status", selection: $status) {
-                    Text("All statuses").tag("all")
-                    ForEach(["requested", "quoted", "booked", "in_progress", "paused", "completed", "cancelled", "disputed"], id: \.self) {
-                        Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0)
+                        Text(session.api.config.environment.capitalized + " environment").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     }
                 }
-                projectSection("Active projects", items: projects.filter(\.isActive))
-                if session.workspace?.user.role == "pro" {
-                    Section {
-                        NavigationLink { NativeBusinessView() } label: { NativeRowLabel("My business setup", icon: "building.2") }
-                        NavigationLink { NativeSubscriptionView() } label: { NativeRowLabel("Subscription", icon: "creditcard") }
-                    }
-                    projectSection("Available projects", items: (session.workspace?.leads ?? []).filter { status == "all" || $0.status == status })
-                }
-                projectSection("Past projects", items: projects.filter { !$0.isActive })
-                if projects.isEmpty && (session.workspace?.leads.isEmpty ?? true) {
-                    ContentUnavailableView("No projects yet", systemImage: "briefcase", description: Text("Your projects will appear here when available."))
-                }
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             }
+            .background(NativePalette.canvas).tint(NativePalette.blue)
             .navigationTitle("Dashboard")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink { NativeNotifications() } label: { Label("Notifications", systemImage: "bell") } } }
             .refreshable { await session.refresh() }
             .toolbar {
-                if session.workspace?.user.role == "customer" {
+                if role == "customer" {
                     ToolbarItem(placement: .topBarLeading) { NavigationLink { ProfessionalsView() } label: { Label("Find pros", systemImage: "person.2") } }
                     ToolbarItem(placement: .topBarTrailing) { NavigationLink { PostProjectView() } label: { Label("Post project", systemImage: "plus") } }
                 }
             }
+        }
+    }
+    private func banner(title: String, text: String, action: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title2.weight(.bold)).foregroundStyle(Color.white).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.subheadline).foregroundStyle(Color.white.opacity(0.82)).fixedSize(horizontal: false, vertical: true)
+            Text(action).font(.subheadline.weight(.semibold)).foregroundStyle(NativePalette.navy)
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 12)).padding(.top, 4)
+        }
+        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .background(NativeBrandBackground()).clipShape(RoundedRectangle(cornerRadius: 20))
+        .contentShape(RoundedRectangle(cornerRadius: 20))
+    }
+    private var customerBanner: some View {
+        NavigationLink { PostProjectView() } label: {
+            banner(title: "Get your home projects done right", text: "Post your project, talk with professionals, compare written estimates, and hire the right pro.", action: "Post a project – it's free")
+        }.buttonStyle(.plain)
+    }
+    private var professionalBanner: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NavigationLink { NativeBusinessView() } label: {
+                banner(title: "Your business on Aplime", text: "Keep your services, availability, and portfolio ready for your next customer.", action: "Open business setup")
+            }.buttonStyle(.plain)
+            NavigationLink { NativeSubscriptionView() } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "creditcard").foregroundStyle(NativePalette.blue)
+                    Text("Subscription").font(.headline).foregroundStyle(NativePalette.ink)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }.nativeCard()
+            }.buttonStyle(.plain)
+        }
+    }
+    private var services: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NativeHeading("Explore services")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(NativeService.all) { service in
+                        NavigationLink { PostProjectView(initialCategory: service.category) } label: { NativeServiceCard(service: service) }
+                            .buttonStyle(.plain).accessibilityLabel("Post a " + service.title + " project")
+                    }
+                }
+            }.scrollClipDisabled()
         }
     }
     @ViewBuilder private var dashboardMetrics: some View {
@@ -160,7 +262,8 @@ struct ProjectsView: View {
     }
     @ViewBuilder private func projectSection(_ title: String, items: [Project]) -> some View {
         if !items.isEmpty {
-            Section(title) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.headline).foregroundStyle(NativePalette.ink).accessibilityAddTraits(.isHeader)
                 ForEach(items) { project in
                     NavigationLink {
                         ProjectDetailView(project: project)
@@ -170,17 +273,19 @@ struct ProjectsView: View {
                                 if let photo = session.workspace?.uploads.first(where: { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }) {
                                     ProjectPhotoView(file: photo, thumbnail: true)
                                 } else {
-                                    Image(systemName: "briefcase").foregroundStyle(NativePalette.blue)
+                                    Image(systemName: "briefcase").font(.title3).foregroundStyle(NativePalette.blue)
                                 }
                             }
-                            .frame(width: 56, height: 56).background(NativePalette.blue.opacity(0.08)).clipShape(RoundedRectangle(cornerRadius: 8))
+                            .frame(width: 64, height: 64).background(NativePalette.blue.opacity(0.08)).clipShape(RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(project.title).font(.headline).foregroundStyle(NativePalette.ink).lineLimit(2)
+                                Text(project.title).font(.headline).foregroundStyle(NativePalette.ink).lineLimit(2).multilineTextAlignment(.leading)
                                 Text(project.category + " · " + project.zip).font(.subheadline).foregroundStyle(.secondary)
                                 NativeBadge(title: project.statusLabel, status: project.status)
                             }
-                        }.padding(.vertical, 2)
-                    }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }.nativeCard(padding: 12)
+                    }.buttonStyle(.plain)
                 }
             }
         }
@@ -307,14 +412,15 @@ struct ProfileView: View {
             AplimeList {
                 Section {
                     HStack(spacing: 14) {
-                        NativeAvatar(name: session.workspace?.user.name ?? "", size: 56)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(session.workspace?.user.name ?? "Account").font(.title3.weight(.semibold)).foregroundStyle(NativePalette.ink)
-                            Text(session.workspace?.user.email ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                            Text(session.workspace?.user.role == "pro" ? "Professional account" : "Customer account").font(.caption).foregroundStyle(.secondary)
+                        NativeAvatar(name: session.workspace?.user.name ?? "", size: 56, onDark: true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(session.workspace?.user.name ?? "Account").font(.title3.weight(.bold)).foregroundStyle(Color.white)
+                            Text(session.workspace?.user.email ?? "").font(.subheadline).foregroundStyle(Color.white.opacity(0.82)).lineLimit(1).truncationMode(.middle)
+                            Text(session.workspace?.user.role == "pro" ? "Professional account" : "Customer account").font(.caption.weight(.semibold)).foregroundStyle(Color.white)
+                                .padding(.horizontal, 8).padding(.vertical, 3).background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 6)).padding(.top, 2)
                         }
-                    }.padding(.vertical, 4).accessibilityElement(children: .combine)
-                }
+                    }.padding(.vertical, 10).accessibilityElement(children: .combine)
+                }.listRowBackground(NativeBrandBackground())
                 Section("Notifications") {
                     NavigationLink { NativeNotifications() } label: { NativeRowLabel("Notifications", icon: "bell") }
                     Button { Task { await session.enableNotifications() } } label: { NativeRowLabel("Enable push notifications", icon: "bell.badge") }.disabled(session.busy)

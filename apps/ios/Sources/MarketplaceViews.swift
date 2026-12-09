@@ -203,17 +203,16 @@ struct NativeRegistrationView: View {
     @State private var email = ""
     @State private var password = ""
     var body: some View {
-        AplimeForm {
-            Section("Create your Aplime account") {
-                TextField("Email", text: $email).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("Password (at least 12 characters)", text: $password).textContentType(.newPassword)
-                Text("Verify your email, then choose Customer or Professional and finish your account details.").font(.footnote)
-                Button("Create account") { Task { await session.perform {
-                    let result = try await Auth.auth().createUser(withEmail: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
-                    try await result.user.sendEmailVerification()
-                    session.notice = "Check your email to verify your account."
-                } } }.disabled(session.busy || email.isEmpty || password.count < 12)
+        NativeAuthScreen(title: "Create your account", subtitle: "Verify your email, then choose Customer or Professional and finish your account details.") {
+            NativeField(label: "Email address") {
+                TextField("", text: $email).keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel("Email address")
             }
-        }.navigationTitle("Create account")
+            NativePasswordField(label: "Password", text: $password, contentType: .newPassword, help: "Use at least 12 characters.")
+            Button("Create account") { Task { await session.perform {
+                let result = try await Auth.auth().createUser(withEmail: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
+                try await result.user.sendEmailVerification()
+                session.notice = "Check your email to verify your account."
+            } } }.buttonStyle(NativePrimaryButton()).disabled(session.busy || email.isEmpty || password.count < 12)
+        }.navigationTitle("Create account").navigationBarTitleDisplayMode(.inline)
     }
 }

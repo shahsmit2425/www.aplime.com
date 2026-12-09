@@ -16,6 +16,7 @@ struct AddressSuggestion: Decodable, Identifiable {
 
 struct PostProjectView: View {
     var preferredProID: String? = nil
+    var initialCategory: String? = nil
     @EnvironmentObject private var session: SessionStore
     @Environment(\.dismiss) private var dismiss
     @State private var forms: [ServiceForm] = []
@@ -136,7 +137,7 @@ struct PostProjectView: View {
                 Button(guest ? "Sign in to review and publish" : createdID == nil ? "Review and post project" : "Retry finishing photo uploads") { if guest { prepareAuthentication() } else if createdID == nil { confirmPost = true } else { Task { await submit() } } }.disabled((createdID == nil && !ready) || session.busy).buttonStyle(NativePrimaryButton())
             }.nativeBareRow()
             if createdID == nil { Button(guest ? "Sign in to save for later" : "Save for later") { if guest { prepareAuthentication() } else { Task { await saveDraft() } } }.disabled(session.busy) }
-        }.navigationTitle("Post project").navigationBarTitleDisplayMode(.inline).nativeErrors().task { if !loaded { proID = preferredProID; await load(); loaded = true } }
+        }.navigationTitle("Post project").navigationBarTitleDisplayMode(.inline).nativeErrors().task { if !loaded { proID = preferredProID; if let initialCategory { category = initialCategory }; await load(); loaded = true } }
             .onChange(of: authenticate) { _, visible in if !visible && !session.signedIn { session.pendingIntake = nil } }
             .sheet(isPresented: $authenticate) { SignInView(allowProjectStart: false).environmentObject(session) }
             .confirmationDialog("Publish this project?", isPresented: $confirmPost, titleVisibility: .visible) {
