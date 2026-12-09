@@ -17,7 +17,7 @@ struct NativeSubscriptionView: View {
     @State private var selected: Plan?
     var body: some View {
         AplimeList {
-            Section { NativeHero(title: "Your membership", subtitle: "Review your plan, billing dates, and subscription options.", icon: "creditcard.fill") }
+            Section { NativeHero(title: "Your membership", subtitle: "Review your plan, billing dates, and subscription options.") }
             if let billing {
                 Section("Membership") {
                     LabeledContent("Status", value: billing.status.capitalized)

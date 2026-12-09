@@ -6,7 +6,7 @@ struct NativeBusinessView: View {
     private var pro: Professional? { session.workspace?.profiles?.first { $0.id == session.workspace?.user.id } }
     var body: some View {
         AplimeList {
-            Section { NativeHero(title: "Your business on Aplime", subtitle: "Keep your services, availability, and portfolio ready for your next customer.", icon: "building.2.fill") }
+            Section { NativeHero(title: "Your business on Aplime", subtitle: "Keep your services, availability, and portfolio ready for your next customer.") }
             Section("Business setup") {
                 if let pro {
                     ProfessionalRow(pro: pro)

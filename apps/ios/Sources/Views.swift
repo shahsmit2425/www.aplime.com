@@ -9,27 +9,33 @@ struct SignInView: View {
     var body: some View {
         NavigationStack {
             AplimeForm {
+                Section { NativeHero(title: "Welcome to Aplime", subtitle: "Your home projects, trusted local professionals, and conversations — together.") }
                 Section {
-                    NativeHero(title: "Welcome to Aplime", subtitle: "Your home projects, trusted local professionals, and conversations — together.")
-                    if session.api.config.environment != "production" {
-                        Text(session.api.config.environment.capitalized + " environment").font(.caption)
-                    }
-                }
-                Section("Sign in") {
                     TextField("Email", text: $email).textContentType(.username).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Password", text: $password).textContentType(.password)
+                }
+                Section {
                     Button("Sign in") { Task { await session.signIn(email: email, password: password) } }
                         .buttonStyle(NativePrimaryButton()).disabled(email.isEmpty || password.isEmpty || session.busy)
+                }.nativeBareRow()
+                Section {
                     Button("Continue with Google") { Task { await session.googleSignIn() } }.disabled(session.busy)
                     Button("Forgot password?") { Task { await session.resetPassword(email: email) } }.disabled(email.isEmpty || session.busy)
+                } footer: {
+                    Text("Enter your email above to reset your password.")
                 }
                 Section {
                     NavigationLink("Create an account") { NativeRegistrationView() }
                     if allowProjectStart { NavigationLink("Start a project — sign in before publishing", destination: PostProjectView()) }
+                    NavigationLink("Send feedback", destination: NativeFeedback())
+                } footer: {
+                    if session.api.config.environment != "production" {
+                        Text(session.api.config.environment.capitalized + " environment")
+                    }
                 }
                 if session.busy { ProgressView() }
             }
-            .navigationTitle("Welcome")
+            .navigationTitle("Sign in").navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -39,9 +45,11 @@ struct VerificationView: View {
     var body: some View {
         NavigationStack {
             AplimeForm {
+                Section { NativeHero(title: "Check your inbox", subtitle: "Verify your email to access your projects and messages.") }
                 Section {
-                    Text("Verify your email to access your projects and messages.")
-                    Button("I've verified my email") { Task { await session.checkVerification() } }
+                    Button("I've verified my email") { Task { await session.checkVerification() } }.buttonStyle(NativePrimaryButton())
+                }.nativeBareRow().disabled(session.busy)
+                Section {
                     Button("Send verification email") {
                         Task { await session.perform {
                             try await Auth.auth().currentUser?.sendEmailVerification()
@@ -50,7 +58,8 @@ struct VerificationView: View {
                     }
                     Button("Sign out") { Task { await session.signOut() } }
                 }.disabled(session.busy)
-            }.navigationTitle("Verify email")
+                Section { NavigationLink("Send feedback", destination: NativeFeedback()) }
+            }.navigationTitle("Verify email").navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -62,15 +71,24 @@ struct AccountSetupView: View {
     var body: some View {
         NavigationStack {
             AplimeForm {
-                TextField("Your name", text: $name).textContentType(.name)
-                Picker("Account type", selection: $role) {
-                    Text("Customer").tag("customer")
-                    Text("Professional").tag("pro")
+                Section {
+                    TextField("Your name", text: $name).textContentType(.name)
+                    Picker("Account type", selection: $role) {
+                        Text("Customer").tag("customer")
+                        Text("Professional").tag("pro")
+                    }
+                } footer: {
+                    Text("Professionals must complete their business profile and approval steps before responding to projects.")
                 }
-                Text("Professionals must complete their business profile and approval steps before responding to projects.").font(.footnote).foregroundStyle(.secondary)
-                Button("Create account") { Task { await session.completeAccount(name: name.trimmingCharacters(in: .whitespacesAndNewlines), role: role) } }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || session.busy)
-                Button("Sign out") { Task { await session.signOut() } }
+                Section {
+                    Button("Create account") { Task { await session.completeAccount(name: name.trimmingCharacters(in: .whitespacesAndNewlines), role: role) } }
+                        .buttonStyle(NativePrimaryButton())
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 80 || session.busy)
+                }.nativeBareRow()
+                Section {
+                    Button("Sign out") { Task { await session.signOut() } }
+                    NavigationLink("Send feedback", destination: NativeFeedback())
+                }
             }.navigationTitle("Your account")
         }
     }
@@ -96,16 +114,16 @@ struct ProjectsView: View {
     var body: some View {
         NavigationStack {
             AplimeList {
-                if session.api.config.environment != "production" {
-                    Text(session.api.config.environment.capitalized + " environment").font(.caption).foregroundStyle(.secondary)
-                }
                 Section {
-                    NativeHero(title: "Your projects, together.", subtitle: "Manage your next steps, estimates, and conversations in one place.", icon: "square.grid.2x2.fill")
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { dashboardMetrics }
-                        VStack(spacing: 10) { dashboardMetrics }
+                        HStack(spacing: 12) { dashboardMetrics }
+                        VStack(spacing: 12) { dashboardMetrics }
                     }
-                }
+                } footer: {
+                    if session.api.config.environment != "production" {
+                        Text(session.api.config.environment.capitalized + " environment").padding(.horizontal, 4).padding(.top, 8)
+                    }
+                }.nativeBareRow()
                 Picker("Project status", selection: $status) {
                     Text("All statuses").tag("all")
                     ForEach(["requested", "quoted", "booked", "in_progress", "paused", "completed", "cancelled", "disputed"], id: \.self) {
@@ -114,7 +132,10 @@ struct ProjectsView: View {
                 }
                 projectSection("Active projects", items: projects.filter(\.isActive))
                 if session.workspace?.user.role == "pro" {
-                    Section { NavigationLink("My business setup", destination: NativeBusinessView()); NavigationLink("Subscription", destination: NativeSubscriptionView()) }
+                    Section {
+                        NavigationLink { NativeBusinessView() } label: { NativeRowLabel("My business setup", icon: "building.2") }
+                        NavigationLink { NativeSubscriptionView() } label: { NativeRowLabel("Subscription", icon: "creditcard") }
+                    }
                     projectSection("Available projects", items: (session.workspace?.leads ?? []).filter { status == "all" || $0.status == status })
                 }
                 projectSection("Past projects", items: projects.filter { !$0.isActive })
@@ -124,9 +145,6 @@ struct ProjectsView: View {
             }
             .navigationTitle("Dashboard")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink { NativeNotifications() } label: { Label("Notifications", systemImage: "bell") } } }
-            .listRowSeparator(.hidden)
-            .scrollContentBackground(.hidden)
-            .background(NativePalette.canvas)
             .refreshable { await session.refresh() }
             .toolbar {
                 if session.workspace?.user.role == "customer" {
@@ -148,20 +166,20 @@ struct ProjectsView: View {
                         ProjectDetailView(project: project)
                     } label: {
                         HStack(spacing: 12) {
-                            if let photo = session.workspace?.uploads.first(where: { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }) {
-                                ProjectPhotoView(file: photo).frame(width: 76, height: 76).clipped().clipShape(RoundedRectangle(cornerRadius: 12))
-                            } else {
-                                Image(systemName: "briefcase.fill").foregroundStyle(.blue).frame(width: 76, height: 76).background(Color.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                            Group {
+                                if let photo = session.workspace?.uploads.first(where: { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }) {
+                                    ProjectPhotoView(file: photo, thumbnail: true)
+                                } else {
+                                    Image(systemName: "briefcase").foregroundStyle(NativePalette.blue)
+                                }
                             }
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(project.title).font(.headline).lineLimit(2)
+                            .frame(width: 56, height: 56).background(NativePalette.blue.opacity(0.08)).clipShape(RoundedRectangle(cornerRadius: 8))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(project.title).font(.headline).foregroundStyle(NativePalette.ink).lineLimit(2)
                                 Text(project.category + " · " + project.zip).font(.subheadline).foregroundStyle(.secondary)
-                                NativeBadge(title: project.statusLabel)
-                            }.padding(.vertical, 6)
-                        }
-                        .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.blue.opacity(0.15)))
+                                NativeBadge(title: project.statusLabel, status: project.status)
+                            }
+                        }.padding(.vertical, 2)
                     }
                 }
             }
@@ -175,10 +193,7 @@ struct ProjectDetailView: View {
     private var current: Project { ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == project.id }) ?? project }
     var body: some View {
         AplimeList {
-            Section {
-                NativeHero(title: current.title, subtitle: current.description, icon: "briefcase.fill")
-                NativeBadge(title: current.statusLabel)
-            }
+            Section { NativeHero(title: current.title, subtitle: current.description, status: current.status, statusLabel: current.statusLabel) }
             Section {
                 NavigationLink("Project details, photos and activity", destination: NativeProjectOverview(project: current))
                 NativeProjectContactView(project: current)
@@ -210,6 +225,7 @@ struct ProjectPhotoView: View {
     @EnvironmentObject private var session: SessionStore
     let file: ProjectFile
     var expandable = false
+    var thumbnail = false
     @State private var expanded = false
     @State private var url: URL?
     @State private var error: String?
@@ -219,12 +235,15 @@ struct ProjectPhotoView: View {
             if let url {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        if expandable { Button { expanded = true } label: { image.resizable().scaledToFit().frame(maxHeight: 280) }.buttonStyle(.plain).accessibilityLabel("View " + file.name) }
+                        if thumbnail { image.resizable().scaledToFill().accessibilityLabel(file.name) }
+                        else if expandable { Button { expanded = true } label: { image.resizable().scaledToFit().frame(maxHeight: 280) }.buttonStyle(.plain).accessibilityLabel("View " + file.name) }
                         else { image.resizable().scaledToFit().frame(maxHeight: 280).accessibilityLabel(file.name) }
                     }
-                    else if phase.error != nil { Button("Reload photo") { attempt += 1 } }
+                    else if phase.error != nil { if thumbnail { Image(systemName: "photo").foregroundStyle(.secondary) } else { Button("Reload photo") { attempt += 1 } } }
                     else { ProgressView() }
                 }
+            } else if thumbnail {
+                if error != nil { Image(systemName: "photo").foregroundStyle(.secondary) } else { ProgressView() }
             } else if let error {
                 Text(error).font(.footnote)
                 Button("Reload photo") { attempt += 1 }
@@ -259,21 +278,21 @@ struct ChatsView: View {
                         ConversationView(thread: thread)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "person.crop.circle.fill").font(.largeTitle).foregroundStyle(.blue.opacity(0.7))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(thread.name(for: session.workspace?.user.role ?? "customer")).font(.headline)
+                            NativeAvatar(name: thread.name(for: session.workspace?.user.role ?? "customer"))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(thread.name(for: session.workspace?.user.role ?? "customer")).font(.headline).foregroundStyle(NativePalette.ink)
                                 Text(thread.messages.last?.body ?? thread.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                             }
-                            Spacer()
-                            if thread.unread_count > 0 { Text("\(thread.unread_count)").font(.caption.bold()).padding(7).background(.blue, in: Circle()).foregroundStyle(.white).accessibilityLabel("\(thread.unread_count) unread") }
-                        }.padding(.vertical, 5)
+                            Spacer(minLength: 8)
+                            if thread.unread_count > 0 { Text("\(thread.unread_count)").font(.caption.bold()).monospacedDigit().padding(.horizontal, 7).padding(.vertical, 3).frame(minWidth: 22).background(NativePalette.blue, in: Capsule()).foregroundStyle(.white).accessibilityLabel("\(thread.unread_count) unread") }
+                        }.padding(.vertical, 2)
                     }
                 }
                 if session.discussions.isEmpty {
                     ContentUnavailableView("No conversations yet", systemImage: "bubble.left.and.bubble.right", description: Text("Open a professional's profile and choose a project to start a conversation."))
                 }
             }
-            .listStyle(.plain).searchable(text: $search)
+            .searchable(text: $search)
             .navigationTitle("Messages")
             .refreshable { await session.refresh() }
         }
@@ -287,28 +306,34 @@ struct ProfileView: View {
         NavigationStack {
             AplimeList {
                 Section {
-                    NativeHero(title: session.workspace?.user.name ?? "Account", subtitle: session.workspace?.user.email ?? "", icon: "person.crop.circle.fill")
-                    NativeBadge(title: session.workspace?.user.role == "pro" ? "Professional account" : "Customer account")
+                    HStack(spacing: 14) {
+                        NativeAvatar(name: session.workspace?.user.name ?? "", size: 56)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.workspace?.user.name ?? "Account").font(.title3.weight(.semibold)).foregroundStyle(NativePalette.ink)
+                            Text(session.workspace?.user.email ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(session.workspace?.user.role == "pro" ? "Professional account" : "Customer account").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 4).accessibilityElement(children: .combine)
                 }
                 Section("Notifications") {
-                    NavigationLink("Notifications", destination: NativeNotifications())
-                    Button { Task { await session.enableNotifications() } } label: { Label("Enable push notifications", systemImage: "bell.badge") }.disabled(session.busy)
+                    NavigationLink { NativeNotifications() } label: { NativeRowLabel("Notifications", icon: "bell") }
+                    Button { Task { await session.enableNotifications() } } label: { NativeRowLabel("Enable push notifications", icon: "bell.badge") }.disabled(session.busy)
                 }
                 Section("Your account") {
-                    NavigationLink { NativeSettingsView() } label: { Label("Settings", systemImage: "gearshape") }
+                    NavigationLink { NativeSettingsView() } label: { NativeRowLabel("Settings", icon: "gearshape") }
                     if session.workspace?.user.role == "pro" {
-                        NavigationLink { NativeBusinessView() } label: { Label("My business", systemImage: "building.2") }
-                        NavigationLink("Estimate history", destination: NativeEstimateHistory())
-                        NavigationLink("Reviews", destination: NativeReviewsView(proID: nil))
-                        NavigationLink { NativeSubscriptionView() } label: { Label("Subscription", systemImage: "creditcard") }
-                    } else { NavigationLink { ProfessionalsView(savedOnly: true) } label: { Label("Saved pros", systemImage: "heart") } }
-                    NavigationLink("Feedback", destination: NativeFeedback())
-                    NavigationLink { NativeSupportView() } label: { Label("Help & support", systemImage: "questionmark.circle") }
+                        NavigationLink { NativeBusinessView() } label: { NativeRowLabel("My business", icon: "building.2") }
+                        NavigationLink { NativeEstimateHistory() } label: { NativeRowLabel("Estimate history", icon: "doc.text") }
+                        NavigationLink { NativeReviewsView(proID: nil) } label: { NativeRowLabel("Reviews", icon: "star") }
+                        NavigationLink { NativeSubscriptionView() } label: { NativeRowLabel("Subscription", icon: "creditcard") }
+                    } else { NavigationLink { ProfessionalsView(savedOnly: true) } label: { NativeRowLabel("Saved pros", icon: "heart") } }
+                    NavigationLink { NativeFeedback() } label: { NativeRowLabel("Feedback", icon: "text.bubble") }
+                    NavigationLink { NativeSupportView() } label: { NativeRowLabel("Help & support", icon: "questionmark.circle") }
                 }
                 Section {
-                    Text("SwiftUI · Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
-                        .font(.footnote).foregroundStyle(.secondary)
                     Button("Sign out", role: .destructive) { confirmSignOut = true }.disabled(session.busy)
+                } footer: {
+                    Text("SwiftUI · Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
                 }
             }.navigationTitle("Account")
             .confirmationDialog("Sign out of Aplime?", isPresented: $confirmSignOut, titleVisibility: .visible) {

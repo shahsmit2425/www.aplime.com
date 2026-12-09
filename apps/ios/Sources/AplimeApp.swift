@@ -83,7 +83,6 @@ struct AplimeApp: App {
 struct RootView: View {
     @ObservedObject private var pushRoute = NativePushRoute.shared
     @State private var selectedNotice: NativeNotice?
-    @State private var feedback = false
     @State private var resumeIntake = false
     @StateObject private var session: SessionStore
     @StateObject private var connectivity = Connectivity()
@@ -108,12 +107,7 @@ struct RootView: View {
             }
         }
         .environmentObject(session)
-        .overlay(alignment: .bottomTrailing) {
-            Button { feedback = true } label: { Label("Feedback", systemImage: "bubble.left").font(.caption).padding(8).background(.regularMaterial, in: Capsule()) }
-                .padding(.trailing, 12).padding(.bottom, session.workspace == nil ? 12 : 66)
-        }
         .sheet(isPresented: $resumeIntake) { NavigationStack { PostProjectView().toolbar { Button("Close") { resumeIntake = false } } }.environmentObject(session) }
-        .sheet(isPresented: $feedback) { NavigationStack { NativeFeedback().toolbar { Button("Close") { feedback = false } } }.environmentObject(session) }
         .sheet(item: $selectedNotice) { notice in NavigationStack { NativeNoticeDestination(notice: notice).toolbar { Button("Close") { selectedNotice = nil } } }.environmentObject(session) }
         .safeAreaInset(edge: .top, spacing: 0) {
             if connectivity.offline {

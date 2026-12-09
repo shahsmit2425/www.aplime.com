@@ -8,28 +8,35 @@ struct NativeScheduleView: View {
     @State private var meetings: [Meeting] = []
     @State private var error: String?
     @State private var loading = true
+    private var siteVisits: [Project] {
+        (session.workspace?.projects ?? []).filter { $0.scheduledAt != nil && ["booked", "in_progress"].contains($0.status) }.sorted { ($0.scheduledAt ?? "") < ($1.scheduledAt ?? "") }
+    }
     var body: some View {
         NavigationStack {
             AplimeList {
-                Section { NativeHero(title: "Make time for your project", subtitle: "Your scheduled calls and site visits, together.", icon: "calendar") }
                 if loading { ProgressView("Loading schedule…") }
                 if let error { Text(error).foregroundStyle(.red); Button("Try again") { Task { await load() } } }
                 ForEach(meetings) { meeting in
                     NavigationLink { NativeMeetingDetail(meeting: meeting) } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(meeting.title).font(.headline); Text(meeting.business).foregroundStyle(.secondary)
-                            Text(nativeDate(meeting.startsAt))
-                            Label(meeting.mode.capitalized + " · " + meeting.status.capitalized, systemImage: "calendar").foregroundStyle(.blue)
-                        }.padding(.vertical, 6)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(meeting.title).font(.headline).foregroundStyle(NativePalette.ink)
+                            Text(meeting.business).font(.subheadline).foregroundStyle(.secondary)
+                            Label(nativeDate(meeting.startsAt), systemImage: meeting.mode == "video" ? "video" : "phone").font(.subheadline)
+                            NativeBadge(title: meeting.mode.capitalized + " · " + meeting.status.capitalized, status: meeting.status)
+                        }.padding(.vertical, 2)
                     }
                 }
-                Section("Upcoming site visits") {
-                    ForEach((session.workspace?.projects ?? []).filter { $0.scheduledAt != nil && ["booked", "in_progress"].contains($0.status) }.sorted { ($0.scheduledAt ?? "") < ($1.scheduledAt ?? "") }) { project in
+                if !siteVisits.isEmpty { Section("Upcoming site visits") {
+                    ForEach(siteVisits) { project in
                         NavigationLink { ProjectDetailView(project: project) } label: {
-                            VStack(alignment: .leading, spacing: 6) { Text(project.title).font(.headline); Text(nativeDate(project.scheduledAt ?? "")); Text(project.statusLabel).font(.caption).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(project.title).font(.headline).foregroundStyle(NativePalette.ink)
+                                Label(nativeDate(project.scheduledAt ?? ""), systemImage: "mappin.and.ellipse").font(.subheadline)
+                                NativeBadge(title: project.statusLabel, status: project.status)
+                            }.padding(.vertical, 2)
                         }
                     }
-                }
+                } }
                 if !loading && error == nil && meetings.isEmpty { ContentUnavailableView("No scheduled calls", systemImage: "calendar", description: Text("Open a project or professional to request a call.")) }
             }.navigationTitle("Schedule").task { await load() }.refreshable { await load() }
         }
