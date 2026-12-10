@@ -110,7 +110,7 @@ struct AccountSetupView: View {
 struct MainTabs: View {
     var body: some View {
         TabView {
-            ProjectsView().tabItem { Label("Dashboard", systemImage: "house") }
+            ProjectsView().tabItem { Label("Home", systemImage: "house") }
             NativeScheduleView().tabItem { Label("Schedule", systemImage: "calendar") }
             ChatsView().tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }
             ProfileView().tabItem { Label("Account", systemImage: "person.crop.circle") }
@@ -171,44 +171,85 @@ struct NativeServiceCard: View {
     }
 }
 
+struct NativeProjectRow: View {
+    let project: Project
+    var body: some View {
+        HStack(spacing: 12) {
+            NativeIconTile(icon: NativeService.icon(project.category), size: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(project.title).font(.headline).foregroundStyle(NativePalette.ink).lineLimit(1)
+                Text(project.category + " · " + project.zip).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            NativeBadge(title: project.statusLabel, status: project.status).fixedSize()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }.padding(.vertical, 12).contentShape(Rectangle())
+    }
+}
+
+/// One card listing projects separated by hairlines.
+struct NativeProjectGroup: View {
+    let projects: [Project]
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(projects.enumerated()), id: \.element.id) { item in
+                if item.offset > 0 { Divider().padding(.leading, 56) }
+                NavigationLink { ProjectDetailView(project: item.element) } label: { NativeProjectRow(project: item.element) }.buttonStyle(.plain)
+            }
+        }.padding(.horizontal, 14).nativeCard(padding: 0)
+    }
+}
+
+struct NativeProjectList: View {
+    @EnvironmentObject private var session: SessionStore
+    @State private var scope: String
+    init(scope: String = "active") { _scope = State(initialValue: scope) }
+    private var items: [Project] {
+        let projects = session.workspace?.projects ?? []
+        switch scope {
+        case "past": return projects.filter { !$0.isActive }
+        case "available": return session.workspace?.leads ?? []
+        default: return projects.filter(\.isActive)
+        }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Picker("Projects", selection: $scope) {
+                    Text("Active").tag("active")
+                    if session.workspace?.user.role == "pro" { Text("Available").tag("available") }
+                    Text("Past").tag("past")
+                }.pickerStyle(.segmented)
+                if items.isEmpty {
+                    ContentUnavailableView("No projects here", systemImage: "briefcase", description: Text("Projects appear here when available."))
+                        .frame(maxWidth: .infinity).padding(.top, 40)
+                } else { NativeProjectGroup(projects: items) }
+            }.padding(16)
+        }
+        .background(NativePalette.canvas).tint(NativePalette.blue)
+        .navigationTitle("Projects").navigationBarTitleDisplayMode(.inline).refreshable { await session.refresh() }
+    }
+}
+
 struct ProjectsView: View {
     @EnvironmentObject private var session: SessionStore
-    @State private var status = "all"
-    private let statuses = ["all", "requested", "quoted", "booked", "in_progress", "paused", "completed", "cancelled", "disputed"]
     private var role: String { session.workspace?.user.role ?? "customer" }
-    private var emptyTitle: String { status == "all" ? "No projects yet" : "No projects with this status" }
-    private var projects: [Project] {
-        (session.workspace?.projects ?? []).filter { status == "all" || $0.status == status }
-    }
-    private var leads: [Project] {
-        (session.workspace?.leads ?? []).filter { status == "all" || $0.status == status }
-    }
+    private var active: [Project] { (session.workspace?.projects ?? []).filter(\.isActive) }
+    private var leads: [Project] { session.workspace?.leads ?? [] }
+    private var hasUnreadNotices: Bool { (session.workspace?.notices ?? []).contains { !$0.read } }
+    private var firstName: String { (session.workspace?.user.name ?? "").split(separator: " ").first.map(String.init) ?? "" }
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 24) {
-                    if role == "customer" { customerBanner; services } else if role == "pro" { professionalBanner }
+                VStack(alignment: .leading, spacing: 24) {
+                    header
+                    if role == "customer" { customerHero; quickActions; services } else if role == "pro" { professionalBanner; quickActions }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) { dashboardMetrics }
                         VStack(spacing: 12) { dashboardMetrics }
                     }
-                    VStack(alignment: .leading, spacing: 12) {
-                        NativeHeading("Your projects")
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(statuses, id: \.self) { value in
-                                    NativeChip(title: value == "all" ? "All" : value.replacingOccurrences(of: "_", with: " ").capitalized, selected: status == value) { status = value }
-                                }
-                            }
-                        }.scrollClipDisabled()
-                    }
-                    projectSection("Active projects", items: projects.filter(\.isActive))
-                    if role == "pro" { projectSection("Available projects", items: leads) }
-                    projectSection("Past projects", items: projects.filter { !$0.isActive })
-                    if projects.isEmpty && (role != "pro" || leads.isEmpty) {
-                        ContentUnavailableView(emptyTitle, systemImage: "briefcase", description: Text("Your projects will appear here when available."))
-                            .frame(maxWidth: .infinity)
-                    }
+                    if role == "pro" && !leads.isEmpty { projectList("Available projects", items: leads, scope: "available") }
+                    projectList("Your projects", items: active, scope: "active")
                     if session.api.config.environment != "production" {
                         Text(session.api.config.environment.capitalized + " environment").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     }
@@ -216,16 +257,65 @@ struct ProjectsView: View {
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
             }
             .background(NativePalette.canvas).tint(NativePalette.blue)
-            .navigationTitle("Dashboard")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { NavigationLink { NativeNotifications() } label: { Label("Notifications", systemImage: "bell") } } }
+            .toolbar(.hidden, for: .navigationBar)
             .refreshable { await session.refresh() }
-            .toolbar {
-                if role == "customer" {
-                    ToolbarItem(placement: .topBarLeading) { NavigationLink { ProfessionalsView() } label: { Label("Find pros", systemImage: "person.2") } }
-                    ToolbarItem(placement: .topBarTrailing) { NavigationLink { PostProjectView() } label: { Label("Post project", systemImage: "plus") } }
-                }
+        }
+    }
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                AplimeWordmark()
+                Spacer(minLength: 8)
+                NavigationLink { NativeNotifications() } label: {
+                    Image(systemName: "bell").font(.headline).foregroundStyle(NativePalette.ink)
+                        .frame(width: 46, height: 46).background(NativePalette.surface, in: Circle()).overlay(Circle().stroke(NativePalette.border))
+                        .overlay(alignment: .topTrailing) {
+                            if hasUnreadNotices { Circle().fill(Color.red).frame(width: 11, height: 11).offset(x: -1, y: 1) }
+                        }
+                }.buttonStyle(.plain).accessibilityLabel(hasUnreadNotices ? "Notifications, unread" : "Notifications")
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(firstName.isEmpty ? "Welcome" : "Hi, " + firstName).font(.largeTitle.weight(.bold)).foregroundStyle(NativePalette.ink)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(role == "pro" ? "Manage your business and projects." : "Find the right help for your home projects.").foregroundStyle(.secondary)
             }
         }
+    }
+    private var customerHero: some View {
+        VStack(spacing: 14) {
+            Color.clear.frame(maxWidth: .infinity).frame(height: 180)
+                .overlay {
+                    AsyncImage(url: session.api.config.siteURL.appendingPathComponent("services").appendingPathComponent("handyman.webp")) { phase in
+                        if let image = phase.image { image.resizable().scaledToFill() } else { NativeBrandBackground() }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).accessibilityHidden(true)
+            NavigationLink { PostProjectView() } label: { Label("Post a project", systemImage: "plus") }.buttonStyle(NativePrimaryButton())
+        }
+    }
+    private func quick(_ title: String, _ icon: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.title3).foregroundStyle(NativePalette.blue).frame(height: 26)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(NativePalette.ink).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 14).padding(.horizontal, 4)
+        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(NativePalette.border))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    private var quickActions: some View {
+        HStack(spacing: 10) {
+            if role == "pro" {
+                NavigationLink { NativeBusinessView() } label: { quick("Business", "building.2") }
+                NavigationLink { NativeEstimateHistory() } label: { quick("Estimates", "doc.text") }
+                NavigationLink { NativeReviewsView(proID: nil) } label: { quick("Reviews", "star") }
+                NavigationLink { NativeSubscriptionView() } label: { quick("Plan", "creditcard") }
+            } else {
+                NavigationLink { ProfessionalsView() } label: { quick("Find pros", "magnifyingglass") }
+                NavigationLink { ProfessionalsView(savedOnly: true) } label: { quick("Saved", "heart") }
+                NavigationLink { NativeSupportView() } label: { quick("Help", "questionmark.circle") }
+            }
+        }.buttonStyle(.plain)
     }
     private func banner(title: String, text: String, action: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -239,25 +329,10 @@ struct ProjectsView: View {
         .background(NativeBrandBackground()).clipShape(RoundedRectangle(cornerRadius: 20))
         .contentShape(RoundedRectangle(cornerRadius: 20))
     }
-    private var customerBanner: some View {
-        NavigationLink { PostProjectView() } label: {
-            banner(title: "Get your home projects done right", text: "Post your project, talk with professionals, compare written estimates, and hire the right pro.", action: "Post a project – it's free")
-        }.buttonStyle(.plain)
-    }
     private var professionalBanner: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            NavigationLink { NativeBusinessView() } label: {
-                banner(title: "Your business on Aplime", text: "Keep your services, availability, and portfolio ready for your next customer.", action: "Open business setup")
-            }.buttonStyle(.plain)
-            NavigationLink { NativeSubscriptionView() } label: {
-                HStack(spacing: 12) {
-                    NativeIconTile(icon: "creditcard", size: 40)
-                    Text("Subscription").font(.headline).foregroundStyle(NativePalette.ink)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                }.nativeCard()
-            }.buttonStyle(.plain)
-        }
+        NavigationLink { NativeBusinessView() } label: {
+            banner(title: "Your business on Aplime", text: "Keep your services, availability, and portfolio ready for your next customer.", action: "Open business setup")
+        }.buttonStyle(.plain)
     }
     private var services: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -276,34 +351,19 @@ struct ProjectsView: View {
         NativeMetric(value: (session.workspace?.projects ?? []).filter(\.isActive).count, title: "Active projects", icon: "briefcase")
         NativeMetric(value: session.discussions.reduce(0) { $0 + $1.unread_count }, title: "Unread messages", icon: "bubble.left.and.bubble.right")
     }
-    @ViewBuilder private func projectSection(_ title: String, items: [Project]) -> some View {
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.headline).foregroundStyle(NativePalette.ink).accessibilityAddTraits(.isHeader)
-                ForEach(items) { project in
-                    NavigationLink {
-                        ProjectDetailView(project: project)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Group {
-                                if let photo = session.workspace?.uploads.first(where: { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }) {
-                                    ProjectPhotoView(file: photo, thumbnail: true)
-                                } else {
-                                    Image(systemName: "briefcase").font(.title3).foregroundStyle(NativePalette.blue)
-                                }
-                            }
-                            .frame(width: 64, height: 64).background(NativePalette.blue.opacity(0.08)).clipShape(RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(project.title).font(.headline).foregroundStyle(NativePalette.ink).lineLimit(2).multilineTextAlignment(.leading)
-                                Text(project.category + " · " + project.zip).font(.subheadline).foregroundStyle(.secondary)
-                                NativeBadge(title: project.statusLabel, status: project.status)
-                            }
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                        }.nativeCard(padding: 12)
-                    }.buttonStyle(.plain)
+    private func projectList(_ title: String, items: [Project], scope: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                NativeHeading(title)
+                Spacer(minLength: 8)
+                NavigationLink { NativeProjectList(scope: scope) } label: {
+                    HStack(spacing: 4) { Text("View all"); Image(systemName: "arrow.right") }.font(.subheadline.weight(.semibold))
                 }
             }
+            if items.isEmpty {
+                Text(role == "pro" ? "Projects you are working on appear here." : "Post a project to get started. Your active projects appear here.")
+                    .font(.subheadline).foregroundStyle(.secondary).nativeCard()
+            } else { NativeProjectGroup(projects: Array(items.prefix(5))) }
         }
     }
 }
@@ -445,30 +505,74 @@ struct ProjectPhotoView: View {
 struct ChatsView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var search = ""
+    @State private var unreadOnly = false
+    private var role: String { session.workspace?.user.role ?? "customer" }
+    private var threads: [Discussion] {
+        session.discussions.filter { thread in
+            (!unreadOnly || thread.unread_count > 0) &&
+            (search.isEmpty || (thread.name(for: role) + " " + thread.title).localizedCaseInsensitiveContains(search))
+        }
+    }
+    private func logo(_ thread: Discussion) -> String? {
+        guard role != "pro", let id = thread.pro_id else { return nil }
+        return session.workspace?.profiles?.first(where: { $0.id == id })?.images?.first(where: { $0.slot == "logo" })?.url
+    }
     var body: some View {
         NavigationStack {
             AplimeList {
-                ForEach(session.discussions.filter { search.isEmpty || ($0.name(for: session.workspace?.user.role ?? "customer") + " " + $0.title).localizedCaseInsensitiveContains(search) }) { thread in
-                    NavigationLink {
-                        ConversationView(thread: thread)
-                    } label: {
-                        HStack(spacing: 12) {
-                            NativeAvatar(name: thread.name(for: session.workspace?.user.role ?? "customer"))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(thread.name(for: session.workspace?.user.role ?? "customer")).font(.headline).foregroundStyle(NativePalette.ink)
-                                Text(thread.messages.last?.body ?? thread.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                            Spacer(minLength: 8)
-                            if thread.unread_count > 0 { Text("\(thread.unread_count)").font(.caption.bold()).monospacedDigit().padding(.horizontal, 7).padding(.vertical, 3).frame(minWidth: 22).background(NativePalette.blue, in: Capsule()).foregroundStyle(.white).accessibilityLabel("\(thread.unread_count) unread") }
-                        }.padding(.vertical, 2)
+                Section {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Messages").font(.largeTitle.weight(.bold)).foregroundStyle(NativePalette.ink).accessibilityAddTraits(.isHeader)
+                            Text(role == "pro" ? "Chat with customers about their projects." : "Chat with professionals about your projects.").foregroundStyle(.secondary)
+                        }
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                            TextField("Search conversations", text: $search).autocorrectionDisabled()
+                        }
+                        .padding(.horizontal, 14).frame(minHeight: 46)
+                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        HStack(spacing: 8) {
+                            NativeChip(title: "All", selected: !unreadOnly) { unreadOnly = false }
+                            NativeChip(title: "Unread", selected: unreadOnly) { unreadOnly = true }
+                        }
+                    }
+                    // Inset past the grouped row's rounded mask.
+                    .padding(.horizontal, 8).padding(.vertical, 14).nativeBareRow()
+                }
+                Section {
+                    ForEach(threads) { thread in
+                        NavigationLink {
+                            ConversationView(thread: thread)
+                        } label: {
+                            let name = thread.name(for: role)
+                            HStack(alignment: .top, spacing: 12) {
+                                if let path = logo(thread) { BusinessPhoto(path: path, size: 52) } else { NativeAvatar(name: name, size: 52) }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        Text(name).font(.headline).foregroundStyle(NativePalette.ink).lineLimit(1)
+                                        Spacer(minLength: 0)
+                                        if let last = thread.messages.last { Text(nativeShortDate(last.created_at)).font(.caption).foregroundStyle(.secondary) }
+                                    }
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Text(thread.messages.last?.body ?? thread.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                                        Spacer(minLength: 0)
+                                        if thread.unread_count > 0 { Text("\(thread.unread_count)").font(.caption.bold()).monospacedDigit().padding(.horizontal, 7).padding(.vertical, 3).frame(minWidth: 22).background(NativePalette.blue, in: Capsule()).foregroundStyle(.white).accessibilityLabel("\(thread.unread_count) unread") }
+                                    }
+                                }
+                            }.padding(.vertical, 4)
+                        }
+                    }
+                    if threads.isEmpty {
+                        if session.discussions.isEmpty {
+                            ContentUnavailableView("No conversations yet", systemImage: "bubble.left.and.bubble.right", description: Text("Open a professional's profile and choose a project to start a conversation."))
+                        } else {
+                            ContentUnavailableView("No matching conversations", systemImage: "magnifyingglass", description: Text("Try another search or show all conversations."))
+                        }
                     }
                 }
-                if session.discussions.isEmpty {
-                    ContentUnavailableView("No conversations yet", systemImage: "bubble.left.and.bubble.right", description: Text("Open a professional's profile and choose a project to start a conversation."))
-                }
             }
-            .searchable(text: $search)
-            .navigationTitle("Messages")
+            .toolbar(.hidden, for: .navigationBar)
             .refreshable { await session.refresh() }
         }
     }
@@ -477,34 +581,48 @@ struct ChatsView: View {
 struct ProfileView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var confirmSignOut = false
+    private var pro: Bool { session.workspace?.user.role == "pro" }
     var body: some View {
         NavigationStack {
             AplimeList {
                 Section {
-                    HStack(spacing: 14) {
-                        NativeAvatar(name: session.workspace?.user.name ?? "", size: 56, onDark: true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(session.workspace?.user.name ?? "Account").font(.title3.weight(.bold)).foregroundStyle(Color.white)
-                            Text(session.workspace?.user.email ?? "").font(.subheadline).foregroundStyle(Color.white.opacity(0.82)).lineLimit(1).truncationMode(.middle)
-                            Text(session.workspace?.user.role == "pro" ? "Professional account" : "Customer account").font(.caption.weight(.semibold)).foregroundStyle(Color.white)
-                                .padding(.horizontal, 8).padding(.vertical, 3).background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 6)).padding(.top, 2)
-                        }
-                    }.padding(.vertical, 10).accessibilityElement(children: .combine)
-                }.listRowBackground(NativeBrandBackground())
-                Section("Notifications") {
-                    NavigationLink { NativeNotifications() } label: { NativeRowLabel("Notifications", icon: "bell") }
-                    Button { Task { await session.enableNotifications() } } label: { NativeRowLabel("Enable push notifications", icon: "bell.badge", action: true) }.disabled(session.busy)
+                    NavigationLink { NativeSettingsView() } label: {
+                        HStack(spacing: 14) {
+                            NativeAvatar(name: session.workspace?.user.name ?? "", size: 64)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(session.workspace?.user.name ?? "Account").font(.title3.weight(.bold)).foregroundStyle(NativePalette.ink)
+                                Text(session.workspace?.user.email ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                Text(pro ? "Professional account" : "Customer account").font(.caption.weight(.semibold)).foregroundStyle(NativePalette.blue)
+                                    .padding(.horizontal, 10).padding(.vertical, 4).background(NativePalette.blue.opacity(0.10), in: Capsule())
+                            }
+                        }.padding(.vertical, 6).accessibilityElement(children: .combine).accessibilityHint("Opens settings")
+                    }
                 }
-                Section("Your account") {
-                    NavigationLink { NativeSettingsView() } label: { NativeRowLabel("Settings", icon: "gearshape") }
-                    if session.workspace?.user.role == "pro" {
-                        NavigationLink { NativeBusinessView() } label: { NativeRowLabel("My business", icon: "building.2") }
-                        NavigationLink { NativeEstimateHistory() } label: { NativeRowLabel("Estimate history", icon: "doc.text") }
-                        NavigationLink { NativeReviewsView(proID: nil) } label: { NativeRowLabel("Reviews", icon: "star") }
-                        NavigationLink { NativeSubscriptionView() } label: { NativeRowLabel("Subscription", icon: "creditcard") }
-                    } else { NavigationLink { ProfessionalsView(savedOnly: true) } label: { NativeRowLabel("Saved pros", icon: "heart") } }
-                    NavigationLink { NativeFeedback() } label: { NativeRowLabel("Feedback", icon: "text.bubble") }
-                    NavigationLink { NativeSupportView() } label: { NativeRowLabel("Help & support", icon: "questionmark.circle") }
+                if pro {
+                    Section {
+                        NavigationLink { NativeSubscriptionView() } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label("Aplime membership", systemImage: "crown.fill").font(.headline).foregroundStyle(Color.white)
+                                Text("View your plan, billing dates and options.").font(.subheadline).foregroundStyle(Color.white.opacity(0.82))
+                                if let active = session.workspace?.membershipActive {
+                                    Text(active ? "Active" : "Not active").font(.caption.weight(.semibold)).foregroundStyle(Color.white)
+                                        .padding(.horizontal, 10).padding(.vertical, 4).background(Color.white.opacity(0.18), in: Capsule())
+                                }
+                            }.padding(.vertical, 8)
+                        }
+                    }.listRowBackground(NativeBrandBackground())
+                }
+                Section {
+                    NavigationLink { NativeNotifications() } label: { NativeRowLabel("Notifications", icon: "bell", detail: "Updates about projects, messages and calls") }
+                    Button { Task { await session.enableNotifications() } } label: { NativeRowLabel("Enable push notifications", icon: "bell.badge", action: true) }.disabled(session.busy)
+                    NavigationLink { NativeSettingsView() } label: { NativeRowLabel("Settings", icon: "gearshape", detail: "Your name, email alerts and security") }
+                    if pro {
+                        NavigationLink { NativeBusinessView() } label: { NativeRowLabel("My business", icon: "building.2", detail: "Profile, photos, services and verification") }
+                        NavigationLink { NativeEstimateHistory() } label: { NativeRowLabel("Estimate history", icon: "doc.text", detail: "Estimates you have sent") }
+                        NavigationLink { NativeReviewsView(proID: nil) } label: { NativeRowLabel("Reviews", icon: "star", detail: "Customer reviews and your replies") }
+                    } else { NavigationLink { ProfessionalsView(savedOnly: true) } label: { NativeRowLabel("Saved pros", icon: "heart", detail: "Professionals you saved") } }
+                    NavigationLink { NativeSupportView() } label: { NativeRowLabel("Help & support", icon: "questionmark.circle", detail: "Contact support and view your requests") }
+                    NavigationLink { NativeFeedback() } label: { NativeRowLabel("Feedback", icon: "text.bubble", detail: "Tell us what to improve") }
                 }
                 Section {
                     Button(role: .destructive) { confirmSignOut = true } label: { NativeRowLabel("Sign out", icon: "rectangle.portrait.and.arrow.right", tone: NativePalette.danger, action: true) }.disabled(session.busy)

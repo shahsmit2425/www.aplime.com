@@ -19,6 +19,20 @@ func cents(_ value: String) -> Int? {
 
 func nativeMoney(_ cents: Int) -> String { (Double(cents) / 100).formatted(.currency(code: "USD")) }
 
+func nativeParseDate(_ value: String) -> Date? {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+}
+
+/// Time for today, "Yesterday", otherwise a short date; for list rows.
+func nativeShortDate(_ value: String) -> String {
+    guard let date = nativeParseDate(value) else { return "" }
+    if Calendar.current.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+    if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+    return date.formatted(.dateTime.month(.abbreviated).day())
+}
+
 /// Editable dollars for a stored amount, in the form `cents(_:)` accepts.
 func nativeAmountText(_ cents: Int) -> String {
     cents % 100 == 0 ? String(cents / 100) : String(format: "%.2f", Double(cents) / 100)

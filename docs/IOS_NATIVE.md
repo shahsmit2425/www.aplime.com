@@ -4,7 +4,7 @@ The normal iOS release now builds `apps/ios`, using the existing API, database, 
 
 ## Native workflow coverage
 
-SwiftUI supplies the interface; the existing API supplies authentication, authorization, matching, pricing, lifecycle transitions, quotas and persistence. The navigation remains Dashboard, Schedule, Messages and Account, with Aplime blue accents and real project/business images. There are no website shortcuts for the core screens listed below.
+SwiftUI supplies the interface; the existing API supplies authentication, authorization, matching, pricing, lifecycle transitions, quotas and persistence. The navigation remains Home (previously labelled Dashboard), Schedule, Messages and Account, with Aplime blue accents and real project/business images. There are no website shortcuts for the core screens listed below.
 
 Implemented native flows:
 

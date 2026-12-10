@@ -8,19 +8,28 @@ struct NativeScheduleView: View {
     @State private var meetings: [Meeting] = []
     @State private var error: String?
     @State private var loading = true
+    @State private var scope = "upcoming"
+    private var shownMeetings: [Meeting] {
+        meetings.filter { ["requested", "confirmed"].contains($0.status) == (scope == "upcoming") }
+    }
     private var siteVisits: [Project] {
-        (session.workspace?.projects ?? []).filter { $0.scheduledAt != nil && ["booked", "in_progress"].contains($0.status) }.sorted { ($0.scheduledAt ?? "") < ($1.scheduledAt ?? "") }
+        guard scope == "upcoming" else { return [] }
+        return (session.workspace?.projects ?? []).filter { $0.scheduledAt != nil && ["booked", "in_progress"].contains($0.status) }.sorted { ($0.scheduledAt ?? "") < ($1.scheduledAt ?? "") }
     }
     var body: some View {
         NavigationStack {
             AplimeList {
+                Section {
+                    Picker("Show", selection: $scope) { Text("Upcoming").tag("upcoming"); Text("Past").tag("past") }
+                        .pickerStyle(.segmented).nativeBareRow()
+                }
                 if loading { ProgressView("Loading schedule…") }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger)
                     Button { Task { await load() } } label: { NativeRowLabel("Try again", icon: "arrow.clockwise", action: true) }
                 }
-                if !meetings.isEmpty { Section("Calls") {
-                    ForEach(meetings) { meeting in
+                if !shownMeetings.isEmpty { Section("Calls") {
+                    ForEach(shownMeetings) { meeting in
                         NavigationLink { NativeMeetingDetail(meeting: meeting) } label: {
                             HStack(alignment: .top, spacing: 12) {
                                 NativeIconTile(icon: meeting.mode == "video" ? "video.fill" : "phone.fill", size: 40)
@@ -48,7 +57,9 @@ struct NativeScheduleView: View {
                         }
                     }
                 } }
-                if !loading && error == nil && meetings.isEmpty { ContentUnavailableView("No scheduled calls", systemImage: "calendar", description: Text("Open a project or professional to request a call.")) }
+                if !loading && error == nil && shownMeetings.isEmpty && siteVisits.isEmpty {
+                    ContentUnavailableView(scope == "upcoming" ? "Nothing scheduled" : "No past calls", systemImage: "calendar", description: Text(scope == "upcoming" ? "Open a project or professional to request a call." : "Completed and cancelled calls appear here."))
+                }
             }.navigationTitle("Schedule").task { await load() }.refreshable { await load() }
         }
     }

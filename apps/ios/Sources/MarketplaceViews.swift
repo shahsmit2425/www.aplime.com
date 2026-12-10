@@ -99,51 +99,62 @@ struct ProfessionalDetail: View {
     private var openProjects: [Project] {
         (session.workspace?.projects ?? []).filter { ["requested", "quoted"].contains($0.status) && ($0.proId == nil || $0.proId == pro.id) }
     }
-    private func stat(_ value: String, _ label: String, icon: String? = nil) -> some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 4) {
-                if let icon { Image(systemName: icon).font(.footnote).foregroundStyle(NativePalette.amber) }
-                Text(value).font(.headline).monospacedDigit().foregroundStyle(NativePalette.ink)
+    @ViewBuilder private var rating: some View {
+        if pro.reviewCount > 0 {
+            HStack(spacing: 5) {
+                Image(systemName: "star.fill").foregroundStyle(NativePalette.amber)
+                Text(String(format: "%.1f", pro.rating) + " (" + pro.reviewCount.formatted() + (pro.reviewCount == 1 ? " review)" : " reviews)")).foregroundStyle(NativePalette.ink)
             }
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+        } else { Text("No reviews yet").foregroundStyle(.secondary) }
+    }
+    @ViewBuilder private var verified: some View {
+        if pro.verified {
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark.shield.fill")
+                Text("Identity verified").fontWeight(.medium)
+            }.foregroundStyle(NativePalette.success)
+        }
     }
     var body: some View {
         AplimeList {
-            Section {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top, spacing: 14) {
-                        BusinessPhoto(path: pro.images?.first(where: { $0.slot == "logo" })?.url, size: 76)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(pro.business).font(.title3.weight(.bold)).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
-                            Text(pro.category + " · " + pro.zip).font(.subheadline).foregroundStyle(.secondary)
-                            if pro.verified { NativeBadge(title: "Identity verified", status: "verified") }
-                        }
-                    }
-                    if !pro.bio.isEmpty { Text(pro.bio).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true) }
-                }.padding(.vertical, 6)
-                HStack(spacing: 0) {
-                    if pro.reviewCount > 0 { stat(String(format: "%.1f", pro.rating), "Rating", icon: "star.fill"); Divider() }
-                    stat(pro.reviewCount.formatted(), pro.reviewCount == 1 ? "Review" : "Reviews")
-                    Divider()
-                    stat(pro.rate.formatted(.currency(code: "USD")) + "/hr", "Starting rate")
-                }.padding(.vertical, 4)
-                NavigationLink { NativeReviewsView(proID: pro.id) } label: { NativeRowLabel("Customer reviews", icon: "star.bubble") }
-            }
-            if customer {
-                Section { Button("Request a project") { requesting = true }.nativePrimaryAction() }
-            }
-            Section("Services") {
-                NativeFlow { ForEach(pro.serviceCategories ?? [pro.category], id: \.self) { NativeTag($0) } }.padding(.vertical, 6)
-            }
             if !workPhotos.isEmpty {
-                Section("Work photos") {
+                Section {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) { ForEach(workPhotos) { NativeRemotePhoto(path: $0.url, tile: CGSize(width: 232, height: 174)) } }
-                            .padding(.horizontal, 16)
-                    }.listRowInsets(EdgeInsets(top: 14, leading: 0, bottom: 14, trailing: 0))
+                        HStack(spacing: 10) { ForEach(workPhotos) { NativeRemotePhoto(path: $0.url, tile: CGSize(width: 300, height: 210)) } }
+                            .padding(.horizontal, 6)
+                    }.padding(.vertical, 6).nativeBareRow()
                 }
             }
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        BusinessPhoto(path: pro.images?.first(where: { $0.slot == "logo" })?.url, size: 56)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pro.business).font(.title.weight(.bold)).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                            Text(pro.category + " · " + pro.zip).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) { rating; verified }
+                        VStack(alignment: .leading, spacing: 6) { rating; verified }
+                    }.font(.subheadline)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(pro.rate.formatted(.currency(code: "USD").precision(.fractionLength(pro.rate == pro.rate.rounded() ? 0 : 2)))).font(.largeTitle.weight(.bold)).monospacedDigit().foregroundStyle(NativePalette.ink)
+                        Text("/ hour starting rate").foregroundStyle(.secondary)
+                    }.accessibilityElement(children: .combine)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 4).nativeBareRow()
+            }
+            if customer {
+                Section { Button { requesting = true } label: { Label("Request a project", systemImage: "plus") }.nativePrimaryAction() }
+            }
+            if !pro.bio.isEmpty {
+                Section("About the business") { Text(pro.bio).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true) }
+            }
+            Section("Services offered") {
+                NativeFlow { ForEach(pro.serviceCategories ?? [pro.category], id: \.self) { NativeFact($0, icon: NativeService.icon($0)) } }.padding(.vertical, 6)
+            }
+            Section { NavigationLink { NativeReviewsView(proID: pro.id) } label: { NativeRowLabel("Customer reviews", icon: "star.bubble", detail: pro.reviewCount > 0 ? pro.reviewCount.formatted() + (pro.reviewCount == 1 ? " review" : " reviews") : "No reviews yet") } }
             Section {
                 ForEach(NativeBusinessEditor.publicFields, id: \.key) { field in
                     if let value = pro.details?[field.key], !value.displayText.isEmpty {
