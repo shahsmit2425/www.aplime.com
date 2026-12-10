@@ -72,20 +72,55 @@ struct PostProjectView: View {
             return answer.count <= 1500 && (question.required != true || !answer.isEmpty) && answer != "Other" && answer != "Other:"
         })
     }
+    private var missing: String? {
+        if forms.isEmpty || ready { return nil }
+        if title.count > 120 { return "Shorten the project title to 120 characters or fewer." }
+        if details.count > 4000 { return "Shorten the project description to 4,000 characters or fewer." }
+        if timing == "urgent" && details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Describe your urgent project to continue." }
+        if selected == nil { return "Find and select your service address to continue." }
+        if phone.isEmpty { return "Add a phone number to continue." }
+        if consent.isEmpty { return "Choose a phone sharing option to continue." }
+        return "Complete the required project details and check your budget to continue."
+    }
     var body: some View {
         AplimeForm {
             Section { NativeHero(title: "Tell us about your project", subtitle: "Share the details once. Connect with local professionals and compare your options.") }
-            if let error { Text(error).foregroundStyle(.red); Button("Reload form") { Task { await load() } } }
-            if draft != nil { Button("Resume saved project draft") { resumeDraft() } }
-            Group {
-            Section("Tell us what you need") {
-                TextField("Project title (optional)", text: $title)
-                TextField("Describe your project", text: $details, axis: .vertical).lineLimit(3...8)
-                Picker("Service", selection: Binding(get: { category }, set: { category = $0; answers = [:] })) { ForEach(forms) { Text($0.category).tag($0.category) } }
-                if !questions.contains(where: { $0.id == "propertyType" }) || timing == "urgent" {
-                    Picker("Property", selection: $property) { Text("Home").tag("home"); Text("Apartment").tag("apartment"); Text("Condo").tag("condo"); Text("Commercial").tag("commercial"); Text("Other").tag("other") }
+            if let error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger)
+                    Button { Task { await load() } } label: { NativeRowLabel("Reload form", icon: "arrow.clockwise", action: true) }
                 }
-                Picker("Timing", selection: $timing) { Text("Urgent").tag("urgent"); Text("This week").tag("this_week"); Text("This month").tag("this_month"); Text("Flexible").tag("flexible") }
+            }
+            if draft != nil {
+                Section { Button { resumeDraft() } label: { NativeRowLabel("Resume saved project draft", icon: "arrow.uturn.backward.circle", detail: "Continue where you left off.", action: true) } }
+            }
+            Group {
+            Section("Service") {
+                if forms.isEmpty {
+                    Text(error == nil ? "Loading services…" : "Services are unavailable. Reload the form to continue.").foregroundStyle(.secondary)
+                } else {
+                    NativeFlow {
+                        ForEach(forms) { form in
+                            NativeChip(title: form.category, icon: NativeService.icon(form.category), selected: category == form.category) {
+                                if category != form.category { category = form.category; answers = [:] }
+                            }
+                        }
+                    }.padding(.vertical, 6)
+                }
+            }
+            Section("Tell us what you need") {
+                NativeInput("Project title (optional)", text: $title, prompt: "e.g. Fix a leaking kitchen faucet")
+                NativeInput(timing == "urgent" ? "Describe your project (required)" : "Describe your project", text: $details, prompt: "What needs to be done?", lines: 3...8)
+                if !questions.contains(where: { $0.id == "propertyType" }) || timing == "urgent" {
+                    NativeChipPicker(label: "Property", selection: $property, options: [
+                        NativeOption(value: "home", title: "Home"), NativeOption(value: "apartment", title: "Apartment"), NativeOption(value: "condo", title: "Condo"),
+                        NativeOption(value: "commercial", title: "Commercial"), NativeOption(value: "other", title: "Other"),
+                    ])
+                }
+                NativeChipPicker(label: "Timing", selection: $timing, options: [
+                    NativeOption(value: "urgent", title: "Urgent"), NativeOption(value: "this_week", title: "This week"),
+                    NativeOption(value: "this_month", title: "This month"), NativeOption(value: "flexible", title: "Flexible"),
+                ])
             }
             if timing != "urgent" { Section("Project details") {
                 ForEach(questions) { question in
@@ -95,16 +130,19 @@ struct PostProjectView: View {
             }
             }
             if timing != "urgent" { Section("Budget (optional)") {
-                TextField("Minimum ($)", text: $budgetMin).keyboardType(.decimalPad)
-                TextField("Maximum ($)", text: $budgetMax).keyboardType(.decimalPad)
+                HStack(alignment: .top, spacing: 16) {
+                    NativeInput("Minimum ($)", text: $budgetMin, prompt: "0").keyboardType(.decimalPad)
+                    Divider()
+                    NativeInput("Maximum ($)", text: $budgetMax, prompt: "0").keyboardType(.decimalPad)
+                }
             } }
             Section("Service address") {
-                TextField("Street address", text: Binding(get: { address }, set: { address = $0; selected = nil; suggestions = []; projectZIP = "" }))
-                Button(lookupBusy ? "Searching…" : "Find address") { Task {
+                NativeInput("Street address", text: Binding(get: { address }, set: { address = $0; selected = nil; suggestions = []; projectZIP = "" }), prompt: "Street, city and state")
+                Button { Task {
                     lookupBusy = true; defer { lookupBusy = false }
                     do { suggestions = try await session.api.request(guest ? "intake/locations/autocomplete" : "locations/autocomplete", query: [.init(name: "q", value: address), .init(name: "sessionToken", value: addressSession)], anonymous: guest) }
                     catch { self.error = error.localizedDescription }
-                } }.disabled(lookupBusy || address.count < 3 || address.count > 200)
+                } } label: { NativeRowLabel(lookupBusy ? "Searching…" : "Find address", icon: "magnifyingglass", action: true) }.disabled(lookupBusy || address.count < 3 || address.count > 200)
                 ForEach(suggestions) { suggestion in
                     Button { Task {
                         lookupBusy = true; defer { lookupBusy = false }
@@ -113,30 +151,59 @@ struct PostProjectView: View {
                             let location: Location = try await session.api.request(guest ? "intake/locations/details" : "locations/details", query: [.init(name: "placeId", value: suggestion.placeId), .init(name: "sessionToken", value: addressSession)], anonymous: guest)
                             selected = AddressSuggestion(placeId: location.placeId, label: location.label); projectZIP = location.zip; suggestions = []; error = nil
                         } catch { self.error = error.localizedDescription }
-                    } } label: { Text(suggestion.label) }.disabled(lookupBusy)
+                    } } label: { NativeRowLabel(suggestion.label, icon: "mappin.and.ellipse") }.disabled(lookupBusy)
                 }
-                if let selected { Label(selected.label, systemImage: "checkmark.circle.fill").foregroundStyle(.blue) }
-                TextField("Unit / apartment (optional)", text: $unit)
+                if let selected { NativeRowLabel(selected.label, icon: "checkmark.circle.fill", tone: NativePalette.success, detail: "Selected service address") }
+                NativeInput("Unit / apartment (optional)", text: $unit)
             }
             Section("Project contact") {
-                TextField("US phone number", text: $phone).keyboardType(.phonePad)
-                NativeChoice(label: "Share your number with matching professionals?", selection: $consent, options: [
-                    NativeOption(value: "", title: "Choose"), NativeOption(value: "yes", title: "Yes, allow calls and texts"), NativeOption(value: "no", title: "No, keep my number private"),
-                ])
+                NativeInput("US phone number", text: $phone, prompt: "(555) 555-0123").keyboardType(.phonePad)
             }
+            Section {
+                NativeOptionRow(title: "Allow calls and texts", detail: "Matching professionals can reveal your number.", selected: consent == "yes") { consent = "yes" }
+                NativeOptionRow(title: "Keep my number private", detail: "Professionals can message you in Aplime.", selected: consent == "no") { consent = "no" }
+            } header: { Text("Phone sharing") } footer: { Text("Choose one to continue. You can change this later from the project.") }
             Section("Optional photos (\(photos.count)/5)") {
-                ForEach(photos) { photo in
-                    if let image = UIImage(data: photo.data) { Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 140) }
-                    Button("Remove photo", role: .destructive) { photos.removeAll { $0.id == photo.id } }
+                if !photos.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(photos) { photo in
+                                Group {
+                                    if let image = UIImage(data: photo.data) { Image(uiImage: image).resizable().scaledToFill() }
+                                    else { Image(systemName: "photo").foregroundStyle(.secondary) }
+                                }
+                                .frame(width: 104, height: 104).background(NativePalette.blue.opacity(0.08))
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(alignment: .topTrailing) {
+                                    Button { photos.removeAll { $0.id == photo.id } } label: {
+                                        Image(systemName: "xmark.circle.fill").font(.title2).symbolRenderingMode(.palette)
+                                            .foregroundStyle(Color.white, Color.black.opacity(0.6))
+                                            .frame(width: 40, height: 40).contentShape(Rectangle())
+                                    }.buttonStyle(.plain).accessibilityLabel("Remove photo")
+                                }
+                            }
+                        }.padding(.vertical, 4)
+                    }
                 }
-                if photos.count < 5 { PhotosPicker(selection: $picks, maxSelectionCount: 5 - photos.count, matching: .images) { Label("Add photos", systemImage: "photo.badge.plus") } }
+                if photos.count < 5 {
+                    PhotosPicker(selection: $picks, maxSelectionCount: 5 - photos.count, matching: .images) { NativeRowLabel("Add photos", icon: "photo.badge.plus", action: true) }
+                }
             }
             }.disabled(session.busy || createdID != nil)
-            if let createdID { Text("Your project was created. Finish the remaining photo uploads below."); Text(createdID).font(.caption).foregroundStyle(.secondary) }
+            if let createdID {
+                Section {
+                    NativeRowLabel("Your project was created", icon: "checkmark.circle.fill", tone: NativePalette.success, detail: "Finish the remaining photo uploads below.")
+                    Text(createdID).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Section {
                 Button(guest ? "Sign in to review and publish" : createdID == nil ? "Review and post project" : "Retry finishing photo uploads") { if guest { prepareAuthentication() } else if createdID == nil { confirmPost = true } else { Task { await submit() } } }.disabled((createdID == nil && !ready) || session.busy).buttonStyle(NativePrimaryButton())
+                if createdID == nil {
+                    Button(guest ? "Sign in to save for later" : "Save for later") { if guest { prepareAuthentication() } else { Task { await saveDraft() } } }.disabled(session.busy).buttonStyle(NativeSecondaryButton()).padding(.top, 10)
+                }
+            } footer: {
+                if let missing, createdID == nil { Text(missing) }
             }.nativeBareRow()
-            if createdID == nil { Button(guest ? "Sign in to save for later" : "Save for later") { if guest { prepareAuthentication() } else { Task { await saveDraft() } } }.disabled(session.busy) }
         }.navigationTitle("Post project").navigationBarTitleDisplayMode(.inline).nativeErrors().task { if !loaded { proID = preferredProID; if let initialCategory { category = initialCategory }; await load(); loaded = true } }
             .onChange(of: authenticate) { _, visible in if !visible && !session.signedIn { session.pendingIntake = nil } }
             .sheet(isPresented: $authenticate) { SignInView(allowProjectStart: false).environmentObject(session) }

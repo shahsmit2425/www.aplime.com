@@ -37,8 +37,7 @@ struct SignInView: View {
                 if allowProjectStart {
                     NavigationLink { PostProjectView() } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "square.and.pencil").font(.body.weight(.medium)).foregroundStyle(NativePalette.blue)
-                                .frame(width: 40, height: 40).background(NativePalette.blue.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+                            NativeIconTile(icon: "square.and.pencil", size: 40)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Start a project").font(.headline).foregroundStyle(NativePalette.ink)
                                 Text("Describe the job now and sign in before publishing.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
@@ -124,6 +123,23 @@ struct NativeService: Identifiable {
     let title: String
     var id: String { category }
     var slug: String { category.lowercased().replacingOccurrences(of: " ", with: "-") }
+    static func icon(_ category: String) -> String {
+        switch category {
+        case "Handyman": return "wrench.and.screwdriver"
+        case "Cleaning": return "sparkles"
+        case "Plumbing": return "drop"
+        case "Electrical": return "bolt"
+        case "Painting": return "paintbrush"
+        case "Landscaping": return "leaf"
+        case "Junk Removal": return "trash"
+        case "HVAC": return "fan"
+        case "Roofing": return "house"
+        case "Tree Services": return "tree"
+        case "Appliance Repair": return "washer"
+        case "Pest Control": return "ant"
+        default: return "hammer"
+        }
+    }
     static let all = [
         NativeService(category: "Handyman", title: "Handyman"), NativeService(category: "Cleaning", title: "Cleaning"),
         NativeService(category: "Plumbing", title: "Plumbing"), NativeService(category: "Electrical", title: "Electrical"),
@@ -235,7 +251,7 @@ struct ProjectsView: View {
             }.buttonStyle(.plain)
             NavigationLink { NativeSubscriptionView() } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "creditcard").foregroundStyle(NativePalette.blue)
+                    NativeIconTile(icon: "creditcard", size: 40)
                     Text("Subscription").font(.headline).foregroundStyle(NativePalette.ink)
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -296,11 +312,17 @@ struct ProjectDetailView: View {
     @EnvironmentObject private var session: SessionStore
     let project: Project
     private var current: Project { ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == project.id }) ?? project }
+    private var professionals: [Professional] {
+        (session.workspace?.profiles ?? []).filter { pro in
+            pro.id == current.proId || pro.matchedProjectIds?.contains(current.id) == true ||
+            (session.workspace?.quotes ?? []).contains(where: { $0.projectId == current.id && $0.proId == pro.id })
+        }
+    }
     var body: some View {
         AplimeList {
-            Section { NativeHero(title: current.title, subtitle: current.description, status: current.status, statusLabel: current.statusLabel) }
+            Section { NativeHero(title: current.title, subtitle: current.description, status: current.status, statusLabel: current.statusLabel, subtitleLines: 4) }
             Section {
-                NavigationLink("Project details, photos and activity", destination: NativeProjectOverview(project: current))
+                NavigationLink { NativeProjectOverview(project: current) } label: { NativeRowLabel("Details, photos and activity", icon: "doc.text.magnifyingglass", detail: current.category + " · " + current.zip) }
                 NativeProjectContactView(project: current)
                 NativeProjectCommunication(project: current)
             }
@@ -309,16 +331,15 @@ struct ProjectDetailView: View {
             if current.status == "completed" {
                 Section("Review") {
                     if current.customerId == session.workspace?.user.id && !(session.workspace?.reviews ?? []).contains(where: { $0.projectId == current.id }) {
-                        NavigationLink("Review this completed project", destination: NativeReviewEditor(project: current))
-                    } else { NavigationLink("View reviews", destination: NativeReviewsView(proID: nil)) }
+                        NavigationLink { NativeReviewEditor(project: current) } label: { NativeRowLabel("Review this completed project", icon: "star") }
+                    } else { NavigationLink { NativeReviewsView(proID: nil) } label: { NativeRowLabel("View reviews", icon: "star.bubble") } }
                 }
             }
-            Section("Professionals for this project") {
-                ForEach((session.workspace?.profiles ?? []).filter { pro in
-                    pro.id == current.proId || pro.matchedProjectIds?.contains(current.id) == true ||
-                    (session.workspace?.quotes ?? []).contains(where: { $0.projectId == current.id && $0.proId == pro.id })
-                }) { pro in
-                    NavigationLink { ProfessionalDetail(pro: pro) } label: { ProfessionalRow(pro: pro) }
+            if !professionals.isEmpty {
+                Section("Professionals for this project") {
+                    ForEach(professionals) { pro in
+                        NavigationLink { ProfessionalDetail(pro: pro) } label: { ProfessionalRow(pro: pro) }
+                    }
                 }
             }
         }
@@ -423,7 +444,7 @@ struct ProfileView: View {
                 }.listRowBackground(NativeBrandBackground())
                 Section("Notifications") {
                     NavigationLink { NativeNotifications() } label: { NativeRowLabel("Notifications", icon: "bell") }
-                    Button { Task { await session.enableNotifications() } } label: { NativeRowLabel("Enable push notifications", icon: "bell.badge") }.disabled(session.busy)
+                    Button { Task { await session.enableNotifications() } } label: { NativeRowLabel("Enable push notifications", icon: "bell.badge", action: true) }.disabled(session.busy)
                 }
                 Section("Your account") {
                     NavigationLink { NativeSettingsView() } label: { NativeRowLabel("Settings", icon: "gearshape") }
@@ -437,7 +458,7 @@ struct ProfileView: View {
                     NavigationLink { NativeSupportView() } label: { NativeRowLabel("Help & support", icon: "questionmark.circle") }
                 }
                 Section {
-                    Button("Sign out", role: .destructive) { confirmSignOut = true }.disabled(session.busy)
+                    Button(role: .destructive) { confirmSignOut = true } label: { NativeRowLabel("Sign out", icon: "rectangle.portrait.and.arrow.right", tone: NativePalette.danger, action: true) }.disabled(session.busy)
                 } footer: {
                     Text("SwiftUI · Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—") · Build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")")
                 }

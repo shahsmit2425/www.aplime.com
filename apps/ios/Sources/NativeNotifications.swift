@@ -5,22 +5,30 @@ struct NativeNotifications: View {
     var body: some View {
         AplimeList {
             Section {
-                Button("Mark all as read") { Task { await session.perform {
+                Button { Task { await session.perform {
                     let _: EmptyResponse = try await session.api.request("notifications/read", method: "POST", body: [:]); await session.refresh()
-                } } }.disabled(session.busy)
+                } } } label: { NativeRowLabel("Mark all as read", icon: "checkmark.circle", action: true) }.disabled(session.busy)
                 if let newest = (session.workspace?.notices ?? []).map(\.createdAt).max() {
-                    Button("Clear shown notifications") { Task { await session.perform {
+                    Button { Task { await session.perform {
                         let _: EmptyResponse = try await session.api.request("notifications/clear", method: "POST", body: ["through": newest]); await session.refresh()
-                    } } }.disabled(session.busy)
+                    } } } label: { NativeRowLabel("Clear shown notifications", icon: "tray", action: true) }.disabled(session.busy)
                 }
             }
-            ForEach(session.workspace?.notices ?? []) { notice in
-                NavigationLink { NativeNoticeDestination(notice: notice) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(notice.title).fontWeight(notice.read ? .regular : .bold)
-                        Text(notice.body).font(.subheadline).foregroundStyle(.secondary)
-                        Text(nativeDate(notice.createdAt)).font(.caption)
+            Section {
+                ForEach(session.workspace?.notices ?? []) { notice in
+                    NavigationLink { NativeNoticeDestination(notice: notice) } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            Circle().fill(notice.read ? Color.clear : NativePalette.blue).frame(width: 8, height: 8).padding(.top, 6).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(notice.title).font(.subheadline.weight(notice.read ? .regular : .semibold)).foregroundStyle(NativePalette.ink)
+                                Text(notice.body).font(.subheadline).foregroundStyle(.secondary)
+                                Text(nativeDate(notice.createdAt)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.padding(.vertical, 2).accessibilityElement(children: .combine).accessibilityValue(notice.read ? "Read" : "Unread")
                     }
+                }
+                if (session.workspace?.notices ?? []).isEmpty {
+                    ContentUnavailableView("No notifications", systemImage: "bell", description: Text("Updates about your projects, messages and calls appear here."))
                 }
             }
         }.navigationTitle("Notifications").nativeErrors().refreshable { await session.refresh() }
@@ -63,16 +71,17 @@ struct NativeFeedback: View {
     @State private var lastSignature = ""
     var body: some View {
         AplimeForm {
-            Picker("Feedback type", selection: $category) { Text("Suggestion").tag("suggestion"); Text("Problem").tag("problem"); Text("Other").tag("other") }
-            TextField("Tell us what you think", text: $text, axis: .vertical).lineLimit(4...12)
-            TextField("Email (optional)", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Text("Please avoid including passwords, payment details or private customer information.").font(.footnote)
-            Button("Send feedback") { Task { await session.perform {
+            Section {
+                Picker("Feedback type", selection: $category) { Text("Suggestion").tag("suggestion"); Text("Problem").tag("problem"); Text("Other").tag("other") }.pickerStyle(.segmented)
+                NativeInput("Tell us what you think", text: $text, prompt: "At least 10 characters", lines: 4...12)
+                NativeInput("Email (optional)", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            } footer: { Text("Please avoid including passwords, payment details or private customer information.") }
+            Section { Button("Send feedback") { Task { await session.perform {
                 let signature = category + "\n" + text + "\n" + email
                 if lastSignature != signature { key = UUID().uuidString; lastSignature = signature }
                 let _: EmptyResponse = try await session.api.request("feedback", method: "POST", body: ["id": key, "category": category, "message": text, "email": email, "page": "account", "website": ""], anonymous: true)
                 text = ""; email = ""; session.notice = "Thank you. Your feedback has been sent."
-            } } }.disabled(session.busy || text.trimmingCharacters(in: .whitespacesAndNewlines).count < 10 || text.count > 2000)
+            } } }.disabled(session.busy || text.trimmingCharacters(in: .whitespacesAndNewlines).count < 10 || text.count > 2000).nativePrimaryAction() }
         }.navigationTitle("Feedback").nativeErrors()
     }
 }

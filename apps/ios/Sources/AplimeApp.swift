@@ -97,13 +97,16 @@ struct RootView: View {
             else if session.workspace != nil { MainTabs() }
             else {
                 VStack(spacing: 20) {
+                    AplimeMark(size: 56)
                     if !session.loadFailed { ProgressView("Loading your account…") }
                     else {
-                        Text("Unable to load your account").font(.title2.bold())
-                        Button("Try again") { Task { await session.refresh() } }.buttonStyle(.borderedProminent)
-                        Button("Sign out") { Task { await session.signOut() } }
+                        Text("Unable to load your account").font(.title2.bold()).foregroundStyle(NativePalette.ink).multilineTextAlignment(.center)
+                        Button("Try again") { Task { await session.refresh() } }.buttonStyle(NativePrimaryButton())
+                        Button("Sign out") { Task { await session.signOut() } }.font(.subheadline.weight(.semibold))
                     }
                 }
+                .padding(32).frame(maxWidth: 420).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(NativePalette.canvas)
             }
         }
         .environmentObject(session)
@@ -116,7 +119,7 @@ struct RootView: View {
                     .background(Color(.secondarySystemBackground))
             }
         }
-        .tint(Color(red: 0.02, green: 0.27, blue: 0.98))
+        .tint(NativePalette.blue)
         .onOpenURL { _ = GIDSignIn.sharedInstance.handle($0) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await session.refresh() } }

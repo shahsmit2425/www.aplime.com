@@ -15,25 +15,36 @@ struct NativeScheduleView: View {
         NavigationStack {
             AplimeList {
                 if loading { ProgressView("Loading schedule…") }
-                if let error { Text(error).foregroundStyle(.red); Button("Try again") { Task { await load() } } }
-                ForEach(meetings) { meeting in
-                    NavigationLink { NativeMeetingDetail(meeting: meeting) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(meeting.title).font(.headline).foregroundStyle(NativePalette.ink)
-                            Text(meeting.business).font(.subheadline).foregroundStyle(.secondary)
-                            Label(nativeDate(meeting.startsAt), systemImage: meeting.mode == "video" ? "video" : "phone").font(.subheadline)
-                            NativeBadge(title: meeting.mode.capitalized + " · " + meeting.status.capitalized, status: meeting.status)
-                        }.padding(.vertical, 2)
-                    }
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger)
+                    Button { Task { await load() } } label: { NativeRowLabel("Try again", icon: "arrow.clockwise", action: true) }
                 }
+                if !meetings.isEmpty { Section("Calls") {
+                    ForEach(meetings) { meeting in
+                        NavigationLink { NativeMeetingDetail(meeting: meeting) } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                NativeIconTile(icon: meeting.mode == "video" ? "video.fill" : "phone.fill", size: 40)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(meeting.title).font(.headline).foregroundStyle(NativePalette.ink).multilineTextAlignment(.leading)
+                                    Text(meeting.business).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(nativeDate(meeting.startsAt)).font(.subheadline).foregroundStyle(NativePalette.ink)
+                                    NativeBadge(title: meeting.mode.capitalized + " · " + meeting.status.capitalized, status: meeting.status)
+                                }
+                            }.padding(.vertical, 4)
+                        }
+                    }
+                } }
                 if !siteVisits.isEmpty { Section("Upcoming site visits") {
                     ForEach(siteVisits) { project in
                         NavigationLink { ProjectDetailView(project: project) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(project.title).font(.headline).foregroundStyle(NativePalette.ink)
-                                Label(nativeDate(project.scheduledAt ?? ""), systemImage: "mappin.and.ellipse").font(.subheadline)
-                                NativeBadge(title: project.statusLabel, status: project.status)
-                            }.padding(.vertical, 2)
+                            HStack(alignment: .top, spacing: 12) {
+                                NativeIconTile(icon: "mappin.and.ellipse", tone: NativePalette.success, size: 40)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(project.title).font(.headline).foregroundStyle(NativePalette.ink).multilineTextAlignment(.leading)
+                                    Text(nativeDate(project.scheduledAt ?? "")).font(.subheadline).foregroundStyle(NativePalette.ink)
+                                    NativeBadge(title: project.statusLabel, status: project.status)
+                                }
+                            }.padding(.vertical, 4)
                         }
                     }
                 } }
@@ -66,20 +77,24 @@ struct NativeCallBooking: View {
     var body: some View {
         AplimeForm {
             if meeting == nil {
-                Picker("Call type", selection: $mode) { Text("Video").tag("video"); Text("Audio").tag("audio") }
-                if session.workspace?.user.role == "customer" && mode == "video" { Toggle("Request a call now", isOn: $instant) }
+                Section("Call type") {
+                    Picker("Call type", selection: $mode) { Text("Video").tag("video"); Text("Audio").tag("audio") }.pickerStyle(.segmented)
+                    if session.workspace?.user.role == "customer" && mode == "video" { Toggle("Request a call now", isOn: $instant) }
+                }
             }
             if !instant || mode != "video" {
-                if let slots {
-                    Text("\(slots.minutes)-minute calls. Times below use your device time zone. Professional's time zone: \(slots.timeZone).").font(.footnote)
-                    Picker("Available time", selection: $selected) { Text("Choose a time").tag(""); ForEach(slots.slots, id: \.self) { Text(nativeDate($0)).tag($0) } }
-                    if slots.slots.isEmpty { Text("No available times. Send a message to discuss availability.") }
-                } else { ProgressView("Finding available times…") }
-                Button("Refresh available times") { Task { await load() } }
+                Section {
+                    if let slots {
+                        Picker("Available time", selection: $selected) { Text("Choose a time").tag(""); ForEach(slots.slots, id: \.self) { Text(nativeDate($0)).tag($0) } }
+                        if slots.slots.isEmpty { Text("No available times. Send a message to discuss availability.").foregroundStyle(.secondary) }
+                    } else { ProgressView("Finding available times…") }
+                    Button { Task { await load() } } label: { NativeRowLabel("Refresh available times", icon: "arrow.clockwise", action: true) }
+                } header: { Text("Time") } footer: {
+                    if let slots { Text("\(slots.minutes)-minute calls. Times use your device time zone. Professional's time zone: \(slots.timeZone).") }
+                }
             }
-            if let error { Text(error).foregroundStyle(.red) }
-            Text("The other participant must confirm the request. Joining opens at the confirmed start time.").font(.footnote)
-            Button(meeting == nil ? "Request call" : "Propose new time") { Task { await session.perform {
+            if let error { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger) }
+            Section { Button(meeting == nil ? "Request call" : "Propose new time") { Task { await session.perform {
                 if let meeting {
                     let _: EmptyResponse = try await session.api.request("call-meetings/\(meeting.id)/actions", method: "POST", body: ["type": "reschedule", "startsAt": selected, "expectedVersion": meeting.version])
                 } else {
@@ -91,7 +106,8 @@ struct NativeCallBooking: View {
                     let _: EmptyResponse = try await session.api.request("call-meetings", method: "POST", body: body)
                 }
                 await session.refresh(); dismiss()
-            } } }.disabled(session.busy || (!(instant && mode == "video") && selected.isEmpty))
+            } } }.disabled(session.busy || (!(instant && mode == "video") && selected.isEmpty)).buttonStyle(NativePrimaryButton())
+            } footer: { Text("The other participant must confirm the request. Joining opens at the confirmed start time.") }.nativeBareRow()
         }.navigationTitle(meeting == nil ? "Schedule call" : "Reschedule call").nativeErrors().task { await load() }
     }
     private func load() async {
@@ -112,23 +128,35 @@ struct NativeMeetingDetail: View {
     private var value: Meeting { current ?? meeting }
     var body: some View {
         AplimeForm {
-            Text(value.title).font(.headline)
-            LabeledContent("Status", value: value.status.capitalized)
-            LabeledContent("Starts", value: nativeDate(value.startsAt))
-            LabeledContent("Mode", value: value.mode.capitalized)
-            if let proposed = value.proposedAt { LabeledContent("Proposed time", value: nativeDate(proposed)) }
+            Section {
+                HStack(alignment: .top, spacing: 12) {
+                    NativeIconTile(icon: value.mode == "audio" ? "phone.fill" : "video.fill", size: 44)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(value.title).font(.headline).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
+                        NativeBadge(title: value.status.capitalized, status: value.status)
+                    }
+                }.padding(.vertical, 4)
+                LabeledContent("Starts", value: nativeDate(value.startsAt))
+                LabeledContent("Mode", value: value.mode.capitalized)
+                if let proposed = value.proposedAt { LabeledContent("Proposed time", value: nativeDate(proposed)) }
+            }
             if ["requested", "confirmed"].contains(value.status) {
-                if value.proposedBy != nil && value.proposedBy != session.workspace?.user.id {
-                    Button("Confirm proposed time") { action = "accept" }
-                    Button("Decline proposed time", role: .destructive) { action = "decline" }
-                }
                 if value.status == "confirmed" {
-                    Button("Join call", systemImage: value.mode == "audio" ? "phone" : "video") { join = true }.buttonStyle(.borderedProminent)
-                    Text("Join opens at the confirmed start time and closes after 10 minutes.").font(.footnote)
-                    Button("Mark call completed") { action = "complete" }
+                    Section {
+                        Button { join = true } label: { Label("Join call", systemImage: value.mode == "audio" ? "phone.fill" : "video.fill") }.buttonStyle(NativePrimaryButton())
+                    } footer: { Text("Join opens at the confirmed start time and closes after 10 minutes.") }.nativeBareRow()
                 }
-                NavigationLink("Propose another time", destination: NativeCallBooking(projectID: value.projectId, proID: value.proId, meeting: value))
-                Button("Cancel call", role: .destructive) { action = "cancel" }
+                Section {
+                    if value.proposedBy != nil && value.proposedBy != session.workspace?.user.id {
+                        Button { action = "accept" } label: { NativeRowLabel("Confirm proposed time", icon: "checkmark.circle", tone: NativePalette.success, action: true) }
+                        Button(role: .destructive) { action = "decline" } label: { NativeRowLabel("Decline proposed time", icon: "xmark.circle", tone: NativePalette.danger, action: true) }
+                    }
+                    if value.status == "confirmed" {
+                        Button { action = "complete" } label: { NativeRowLabel("Mark call completed", icon: "checkmark.seal", action: true) }
+                    }
+                    NavigationLink { NativeCallBooking(projectID: value.projectId, proID: value.proId, meeting: value) } label: { NativeRowLabel("Propose another time", icon: "calendar.badge.clock") }
+                    Button(role: .destructive) { action = "cancel" } label: { NativeRowLabel("Cancel call", icon: "trash", tone: NativePalette.danger, action: true) }
+                }
             }
         }.navigationTitle("Call details").nativeErrors().task { await load() }.refreshable { await load() }
             .fullScreenCover(isPresented: $join, onDismiss: { Task { await load() } }) { NativeDailyCall(meetingID: value.id).environmentObject(session) }
@@ -242,15 +270,16 @@ struct NativeDailyCall: View {
                     }
                 }
                 if model.state == .joined {
-                    HStack(spacing: 24) {
+                    HStack(spacing: 16) {
                         Button { Task { await model.toggleMicrophone() } } label: { Label(model.microphone ? "Mute" : "Unmute", systemImage: model.microphone ? "mic.fill" : "mic.slash.fill") }
                         if !model.audioOnly { Button { Task { await model.toggleCamera() } } label: { Label(model.camera ? "Camera off" : "Camera on", systemImage: model.camera ? "video.fill" : "video.slash.fill") } }
                         if !model.audioOnly { Button { Task { await model.flipCamera() } } label: { Label("Switch camera", systemImage: "arrow.triangle.2.circlepath.camera") } }
                         Button { Task { await model.toggleSpeaker() } } label: { Label("Speaker", systemImage: model.speaker ? "speaker.wave.3.fill" : "speaker.fill") }
-                    }.labelStyle(.iconOnly).font(.title2).padding()
+                    }.labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.large).padding(.horizontal)
                 }
-                Button("Leave call", role: .destructive) { Task { await model.leave(); dismiss() } }.buttonStyle(.borderedProminent).tint(.red).padding()
-            }.navigationTitle("Aplime call").interactiveDismissDisabled()
+                Button(role: .destructive) { Task { await model.leave(); dismiss() } } label: { Label("Leave call", systemImage: "phone.down.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large).tint(.red).padding(.horizontal, 24).padding(.bottom, 8)
+            }.navigationTitle("Aplime call").navigationBarTitleDisplayMode(.inline).interactiveDismissDisabled()
         }.task { await model.join(api: session.api, meetingID: meetingID) }
             .onDisappear { Task { await model.leave() } }
             .onChange(of: scenePhase) { _, phase in if phase == .background && model.camera { Task { await model.toggleCamera() } } }

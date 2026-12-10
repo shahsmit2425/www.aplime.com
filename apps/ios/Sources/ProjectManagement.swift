@@ -11,34 +11,37 @@ struct ProjectManagement: View {
     private var latest: Project { (session.workspace?.projects ?? []).first { $0.id == project.id } ?? (session.workspace?.leads ?? []).first { $0.id == project.id } ?? project }
     private let labels = ["accept_award": "Confirm project", "decline_award": "Decline project", "withdraw_award": "Withdraw selection", "open_request": "Open to other professionals", "withdraw_quote": "Withdraw estimate", "start": "Start work", "complete": "Request completion", "confirm_completion": "Confirm completion", "reject_completion": "Reject completion", "pause": "Pause project", "resume": "Resume project", "archive": "Archive project", "restore": "Restore project", "delete": "Remove project", "respond_cancellation": "Respond to cancellation", "withdraw_cancellation": "Withdraw cancellation", "respond_appointment": "Respond to appointment", "cancel": "Cancel project", "reschedule": "Propose appointment", "dispute": "Report a dispute"]
     private let reasons = ["decline_award", "withdraw_quote", "reject_completion", "pause", "delete", "cancel", "dispute"]
+    private let icons = ["accept_award": "checkmark.circle", "decline_award": "xmark.circle", "withdraw_award": "arrow.uturn.backward", "open_request": "person.3", "withdraw_quote": "arrow.uturn.backward", "start": "play.circle", "complete": "checkmark.seal", "confirm_completion": "checkmark.seal", "reject_completion": "xmark.seal", "pause": "pause.circle", "resume": "play.circle", "archive": "archivebox", "restore": "arrow.uturn.backward", "delete": "trash", "respond_cancellation": "arrowshape.turn.up.left", "withdraw_cancellation": "arrow.uturn.backward", "respond_appointment": "calendar.badge.clock", "cancel": "xmark.circle", "reschedule": "calendar.badge.plus", "dispute": "exclamationmark.triangle"]
+    private let destructive = ["decline_award", "reject_completion", "delete", "cancel", "dispute"]
     var body: some View {
         Section("Manage project") {
             if let actions = latest.allowedActions {
                 if actions.contains("update_details") {
-                    NavigationLink("Edit details", destination: EditNativeProject(project: latest))
-                    NavigationLink("Manage project photos", destination: NativeProjectPhotos(project: latest))
+                    NavigationLink { EditNativeProject(project: latest) } label: { NativeRowLabel("Edit details", icon: "pencil") }
+                    NavigationLink { NativeProjectPhotos(project: latest) } label: { NativeRowLabel("Manage project photos", icon: "photo.on.rectangle") }
                 }
-                if actions.contains("quote") { NavigationLink("Send or revise estimate", destination: NativeQuoteEditor(project: latest)) }
+                if actions.contains("quote") { NavigationLink { NativeQuoteEditor(project: latest) } label: { NativeRowLabel("Send or revise estimate", icon: "doc.text") } }
                 ForEach(actions.filter { labels[$0] != nil && ($0 != "withdraw_quote" || (session.workspace?.quotes ?? []).contains { $0.projectId == project.id && $0.proId == session.workspace?.user.id && $0.status == "pending" }) }, id: \.self) { key in
-                    Button(labels[key] ?? key) { action = key }
+                    Button { action = key } label: { NativeRowLabel(labels[key] ?? key, icon: icons[key] ?? "circle", tone: destructive.contains(key) ? NativePalette.danger : NativePalette.blue, action: true) }
                 }
             } else {
                 Text("Refresh to load project actions.").foregroundStyle(.secondary)
-                Button("Refresh") { Task { await session.refresh() } }
+                Button { Task { await session.refresh() } } label: { NativeRowLabel("Refresh", icon: "arrow.clockwise", action: true) }
             }
         }.sheet(isPresented: Binding(get: { action != nil }, set: { if !$0 { action = nil; reason = "" } })) {
             NavigationStack {
                 AplimeForm {
-                    Text(latest.title).font(.headline)
-                    if let action, reasons.contains(action) { TextField("Reason", text: $reason, axis: .vertical).lineLimit(3...8) }
-                    if action == "respond_cancellation" || action == "respond_appointment" {
-                        if let reason = latest.cancellationReason, action == "respond_cancellation" { Text(reason) }
-                        if let value = latest.proposedAt, action == "respond_appointment" { Text(nativeDate(value)) }
-                        Toggle("Accept request", isOn: $accept)
-                    }
-                    if action == "reschedule" { DatePicker("Proposed appointment", selection: $date, in: Date()...) }
-                    Text("The other participant will be notified. Requests requiring their agreement remain pending until they respond.").font(.footnote).foregroundStyle(.secondary)
-                    Button("Confirm") { Task { await session.perform {
+                    Section {
+                        Text(latest.title).font(.headline).foregroundStyle(NativePalette.ink)
+                        if let action, reasons.contains(action) { NativeInput("Reason", text: $reason, lines: 3...8) }
+                        if action == "respond_cancellation" || action == "respond_appointment" {
+                            if let reason = latest.cancellationReason, action == "respond_cancellation" { Text(reason) }
+                            if let value = latest.proposedAt, action == "respond_appointment" { Text(nativeDate(value)) }
+                            Toggle("Accept request", isOn: $accept)
+                        }
+                        if action == "reschedule" { DatePicker("Proposed appointment", selection: $date, in: Date()...) }
+                    } footer: { Text("The other participant will be notified. Requests requiring their agreement remain pending until they respond.") }
+                    Section { Button("Confirm") { Task { await session.perform {
                         guard let action, let version = latest.version else { return }
                         var body: [String: Any] = ["type": action, "expectedVersion": version]
                         if reasons.contains(action) { body["reason"] = reason }
@@ -48,7 +51,7 @@ struct ProjectManagement: View {
                         let _: EmptyResponse = try await session.api.request("projects/\(project.id)/actions", method: "POST", body: body)
                         self.action = nil; reason = ""; await session.refresh()
                         if action == "delete" { dismiss() }
-                    } } }.disabled(session.busy || latest.version == nil || (reasons.contains(action ?? "") && reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || reason.count > 1000)
+                    } } }.disabled(session.busy || latest.version == nil || (reasons.contains(action ?? "") && reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || reason.count > 1000).nativePrimaryAction() }
                 }.navigationTitle(labels[action ?? ""] ?? "Manage project")
                     .toolbar { Button("Close") { action = nil; reason = "" } }
             }.environmentObject(session).nativeErrors()
@@ -78,11 +81,13 @@ struct EditNativeProject: View {
     @State private var initialized = false
     var body: some View {
         AplimeForm {
-            TextField("Project title", text: $title)
-            TextField("Project details", text: $description, axis: .vertical).lineLimit(5...12)
-            Picker("Timing", selection: $urgency) {
-                Text("Urgent").tag("urgent"); Text("This week").tag("this_week")
-                Text("This month").tag("this_month"); Text("Flexible").tag("flexible")
+            Section("Project") {
+                NativeInput("Project title", text: $title)
+                NativeInput("Project details", text: $description, lines: 5...12)
+                NativeChipPicker(label: "Timing", selection: $urgency, options: [
+                    NativeOption(value: "urgent", title: "Urgent"), NativeOption(value: "this_week", title: "This week"),
+                    NativeOption(value: "this_month", title: "This month"), NativeOption(value: "flexible", title: "Flexible"),
+                ])
             }
             Section("Service and property") {
                 Picker("Service", selection: Binding(get: { category }, set: { category = $0; answers = [:] })) { ForEach(forms) { Text($0.category).tag($0.category) } }
@@ -93,26 +98,33 @@ struct EditNativeProject: View {
             }
             Section("Address") {
                 NativeAddressPicker(placeID: $placeID, selectedAddress: $address)
-                TextField("Unit / apartment", text: $unit)
+                NativeInput("Unit / apartment", text: $unit)
             }
             Section("Budget (optional)") {
-                TextField("Minimum ($)", text: $minBudget).keyboardType(.decimalPad)
-                TextField("Maximum ($)", text: $maxBudget).keyboardType(.decimalPad)
+                HStack(alignment: .top, spacing: 16) {
+                    NativeInput("Minimum ($)", text: $minBudget, prompt: "0").keyboardType(.decimalPad)
+                    Divider()
+                    NativeInput("Maximum ($)", text: $maxBudget, prompt: "0").keyboardType(.decimalPad)
+                }
             }
             if let contact {
-                Section("Project contact") {
-                    Text(contact.phone)
+                Section {
+                    NativeDetail("Phone number", value: contact.phone)
                     Toggle("Share my number with matching professionals", isOn: $sharePhone)
-                    Text("When disabled, professionals can contact you through Aplime messages.").font(.footnote)
-                    Button("Save contact preference") { Task { await session.perform {
+                    Button { Task { await session.perform {
                         let saved: NativeProjectContact = try await session.api.request("projects/\(project.id)/contact", method: "PATCH", body: ["sharePhone": sharePhone])
                         self.contact = saved
                         session.notice = "Contact sharing preference saved."
-                    } } }.disabled(session.busy)
+                    } } } label: { NativeRowLabel("Save contact preference", icon: "checkmark.circle", action: true) }.disabled(session.busy)
+                } header: { Text("Project contact") } footer: { Text("When disabled, professionals can contact you through Aplime messages.") }
+            }
+            if let contactError {
+                Section {
+                    Label(contactError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger)
+                    Button { Task { await loadForm() } } label: { NativeRowLabel("Retry loading details", icon: "arrow.clockwise", action: true) }
                 }
             }
-            if let contactError { Text(contactError).foregroundStyle(.red); Button("Retry loading details") { Task { await loadForm() } } }
-            Button("Save changes") { Task { await session.perform {
+            Section { Button("Save changes") { Task { await session.perform {
                 guard let version = project.version else { throw APIError(status: 0, message: "Refresh this project before editing.") }
                 let _: EmptyResponse = try await session.api.request("projects/\(project.id)/actions", method: "POST", body: [
                     "type": "update_details", "expectedVersion": version, "title": title,
@@ -123,7 +135,7 @@ struct EditNativeProject: View {
                     "propertyType": property, "placeId": placeID, "addressUnit": unit,
                 ])
                 await session.refresh(); dismiss()
-            } } }.disabled(session.busy || forms.isEmpty || placeID.isEmpty || (!minBudget.isEmpty && cents(minBudget) == nil) || (!maxBudget.isEmpty && cents(maxBudget) == nil) || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || title.count > 120 || description.count > 4000)
+            } } }.disabled(session.busy || forms.isEmpty || placeID.isEmpty || (!minBudget.isEmpty && cents(minBudget) == nil) || (!maxBudget.isEmpty && cents(maxBudget) == nil) || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || title.count > 120 || description.count > 4000).nativePrimaryAction() }
         }.navigationTitle("Edit details").toolbar { Button("Cancel") { dismiss() } }
             .nativeErrors()
             .task {
@@ -157,10 +169,13 @@ struct NativeEstimates: View {
             let estimates = (session.workspace?.quotes ?? []).filter { $0.projectId == project.id }
             ForEach(estimates) { estimate in
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(session.workspace?.profiles?.first(where: { $0.id == estimate.proId })?.business ?? "Professional").font(.headline)
-                    if let amount = estimate.amount { Text((Double(amount) / 100).formatted(.currency(code: "USD"))).font(.title3.bold()) }
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(session.workspace?.profiles?.first(where: { $0.id == estimate.proId })?.business ?? "Professional").font(.headline).foregroundStyle(NativePalette.ink)
+                        Spacer(minLength: 8)
+                        NativeBadge(title: estimate.status.capitalized, status: estimate.status)
+                    }
+                    if let amount = estimate.amount { Text((Double(amount) / 100).formatted(.currency(code: "USD"))).font(.title2.bold()).monospacedDigit().foregroundStyle(NativePalette.ink) }
                     else { Text("Price pending assessment").font(.headline) }
-                    Text(estimate.status.capitalized).font(.caption).foregroundStyle(.blue)
                     if estimate.assessmentRequired != true {
                         if let labor = estimate.laborAmount { LabeledContent("Labor", value: (Double(labor) / 100).formatted(.currency(code: "USD"))) }
                         if let materials = estimate.materialsAmount { LabeledContent("Materials", value: (Double(materials) / 100).formatted(.currency(code: "USD"))) }
@@ -172,10 +187,10 @@ struct NativeEstimates: View {
                     if !estimate.timeline.isEmpty { Text(estimate.timeline).foregroundStyle(.secondary) }
                     if !estimate.exclusions.isEmpty { Text("Exclusions: " + estimate.exclusions).font(.footnote) }
                     if session.workspace?.user.id == project.customerId && ["requested", "quoted"].contains(project.status) && estimate.status == "pending" {
-                        HStack {
+                        HStack(spacing: 10) {
                             if estimate.amount != nil { Button("Accept estimate") { accept = true; selected = estimate }.buttonStyle(.borderedProminent) }
                             Button("Decline", role: .destructive) { accept = false; selected = estimate }.buttonStyle(.bordered)
-                        }.disabled(session.busy)
+                        }.buttonBorderShape(.capsule).controlSize(.large).disabled(session.busy)
                     }
                 }.padding(.vertical, 8)
             }

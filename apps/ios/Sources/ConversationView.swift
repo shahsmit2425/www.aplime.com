@@ -15,6 +15,7 @@ struct ConversationView: View {
     @State private var selectedProject = ""
     @State private var acknowledged: Set<String> = []
     private var current: Discussion { session.discussions.first { $0.id == thread.id } ?? thread }
+    private var canSend: Bool { !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.count <= 4000 }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -30,10 +31,10 @@ struct ConversationView: View {
                                 Text(message.body).textSelection(.enabled)
                                 Text(nativeDate(message.created_at)).font(.caption2).foregroundStyle(mine ? Color.white.opacity(0.85) : Color.secondary)
                             }
-                            .padding(14)
+                            .padding(.horizontal, 14).padding(.vertical, 10)
                             .foregroundStyle(mine ? Color.white : Color.primary)
-                            .background(mine ? NativePalette.blue : NativePalette.surface, in: RoundedRectangle(cornerRadius: 20))
-                            .overlay(RoundedRectangle(cornerRadius: 20).stroke(mine ? Color.clear : NativePalette.border))
+                            .background(mine ? NativePalette.blue : NativePalette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(mine ? Color.clear : NativePalette.border))
                             .accessibilityElement(children: .combine)
                             if !mine { Spacer(minLength: 40) }
                         }.id(message.id)
@@ -72,15 +73,23 @@ struct ConversationView: View {
                 }
                 if current.read_only == true { Text("This conversation is read-only.").font(.footnote) }
                 else {
-                    HStack(alignment: .bottom) {
-                        TextField("Message", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.roundedBorder).disabled(sending)
+                    HStack(alignment: .bottom, spacing: 10) {
+                        TextField("Message", text: $text, axis: .vertical).lineLimit(1...5).disabled(sending)
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(NativePalette.fieldBorder))
                         Button { Task { await send() } } label: {
-                            if sending { ProgressView() } else { Image(systemName: "arrow.up.circle.fill").font(.title) }
-                        }.accessibilityLabel("Send message").disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.count > 4000)
+                            Group {
+                                if sending { ProgressView() }
+                                else { Image(systemName: "arrow.up").font(.headline).foregroundStyle(Color.white) }
+                            }
+                            .frame(width: 42, height: 42)
+                            .background(sending ? Color.clear : NativePalette.blue.opacity(canSend ? 1 : 0.35), in: Circle())
+                        }.buttonStyle(.plain).accessibilityLabel("Send message").disabled(!canSend)
                     }
                     if text.count > 4000 { Text("Messages can contain up to 4,000 characters.").font(.caption).foregroundStyle(.red) }
                 }
-            }.padding().background(.bar)
+            }.padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }

@@ -13,6 +13,7 @@ enum NativePalette {
     static let success = adaptive(light: UIColor(red: 0.024, green: 0.463, blue: 0.278, alpha: 1), dark: .systemGreen)
     static let warning = adaptive(light: UIColor(red: 0.576, green: 0.216, blue: 0.051, alpha: 1), dark: .systemOrange)
     static let danger = adaptive(light: UIColor(red: 0.706, green: 0.137, blue: 0.094, alpha: 1), dark: .systemRed)
+    static let amber = Color(red: 0.96, green: 0.62, blue: 0.04)
     private static func adaptive(light: UIColor, dark: UIColor) -> Color {
         Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
@@ -23,9 +24,7 @@ struct AplimeList<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
         List { content().listRowSeparatorTint(NativePalette.border) }
-            .listStyle(.insetGrouped).listSectionSpacing(20).headerProminence(.increased)
-            .scrollContentBackground(.hidden).background(NativePalette.canvas)
-            .tint(NativePalette.blue)
+            .listStyle(.insetGrouped).nativeGroupedChrome()
     }
 }
 
@@ -33,9 +32,7 @@ struct AplimeForm<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
         Form { content().listRowSeparatorTint(NativePalette.border) }
-            .formStyle(.grouped).listSectionSpacing(20)
-            .scrollContentBackground(.hidden).background(NativePalette.canvas)
-            .tint(NativePalette.blue)
+            .formStyle(.grouped).nativeGroupedChrome().scrollDismissesKeyboard(.interactively)
     }
 }
 
@@ -44,15 +41,34 @@ extension View {
     func nativeBareRow() -> some View {
         listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
     }
+    /// Full-width primary action on the canvas; place it in its own section.
+    func nativePrimaryAction() -> some View {
+        buttonStyle(NativePrimaryButton()).nativeBareRow()
+    }
+    /// Collapses a row that only hosts tasks, sheets or dialogs.
+    func nativeHostRow() -> some View {
+        frame(height: 0).listRowInsets(EdgeInsets()).listRowSeparator(.hidden).accessibilityHidden(true)
+    }
+    fileprivate func nativeGroupedChrome() -> some View {
+        // Rows size to their content so host rows can collapse.
+        listSectionSpacing(24).headerProminence(.increased)
+            .environment(\.defaultMinListRowHeight, 1)
+            .contentMargins(.bottom, 24, for: .scrollContent)
+            .scrollContentBackground(.hidden).background(NativePalette.canvas)
+            .tint(NativePalette.blue)
+    }
 }
 
 struct NativePrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).frame(maxWidth: .infinity).frame(minHeight: 50)
-            .foregroundStyle(.white)
-            .background(NativePalette.blue.opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.35), in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+        configuration.label.font(.headline).multilineTextAlignment(.center)
+            .padding(.horizontal, 16).frame(maxWidth: .infinity).frame(minHeight: 54)
+            .foregroundStyle(enabled ? Color.white : Color.secondary)
+            .background(enabled ? NativePalette.blue : Color.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .opacity(configuration.isPressed ? 0.85 : 1).scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -61,17 +77,21 @@ struct NativeBadge: View {
     var status: String? = nil
     private var tone: Color {
         switch (status ?? title).lowercased().replacingOccurrences(of: " ", with: "_") {
-        case "booked", "in_progress", "confirmed", "accepted", "active", "completed", "paid", "verified": return NativePalette.success
-        case "paused", "pending", "proposed", "past_due", "incomplete": return NativePalette.warning
-        case "disputed", "declined", "rejected", "expired": return NativePalette.danger
-        case "cancelled", "canceled", "withdrawn", "archived": return Color.secondary
+        case "booked", "in_progress", "confirmed", "accepted", "active", "completed", "paid", "verified", "approved", "trialing": return NativePalette.success
+        case "paused", "pending", "proposed", "past_due", "incomplete", "processing": return NativePalette.warning
+        case "disputed", "declined", "rejected", "expired", "unpaid", "suspended": return NativePalette.danger
+        case "cancelled", "canceled", "withdrawn", "archived", "closed", "resolved", "draft": return Color.secondary
         default: return NativePalette.blue
         }
     }
     var body: some View {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(tone)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(tone.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        HStack(spacing: 5) {
+            Circle().fill(tone).frame(width: 6, height: 6)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(tone)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(tone.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -81,13 +101,15 @@ struct NativeHero: View {
     let subtitle: String
     var status: String? = nil
     var statusLabel: String? = nil
+    var subtitleLines: Int? = nil
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.title2.weight(.bold)).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
-            if !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            if let statusLabel { NativeBadge(title: statusLabel, status: status).padding(.top, 4) }
+        VStack(alignment: .leading, spacing: 8) {
+            if let statusLabel { NativeBadge(title: statusLabel, status: status) }
+            Text(title).font(.title2.weight(.bold)).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(subtitleLines).fixedSize(horizontal: false, vertical: true) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+        // Inset past the grouped row's rounded mask, which clips glyphs placed at its edge.
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 4)
         .nativeBareRow()
     }
 }
@@ -127,13 +149,41 @@ struct NativeAvatar: View {
     }
 }
 
-/// Row label with the brand-colored symbol used by navigation rows.
+struct NativeIconTile: View {
+    let icon: String
+    var tone: Color = NativePalette.blue
+    var size: CGFloat = 32
+    var body: some View {
+        Image(systemName: icon).font(.system(size: size * 0.48, weight: .semibold)).foregroundStyle(tone)
+            .frame(width: size, height: size)
+            .background(tone.opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Row label with a tinted symbol tile. Navigation rows keep ink titles; `action` rows take the tone.
 struct NativeRowLabel: View {
+    @Environment(\.isEnabled) private var enabled
     let title: String
     let icon: String
-    init(_ title: String, icon: String) { self.title = title; self.icon = icon }
+    let tone: Color
+    let detail: String?
+    let action: Bool
+    init(_ title: String, icon: String, tone: Color = NativePalette.blue, detail: String? = nil, action: Bool = false) {
+        self.title = title; self.icon = icon; self.tone = tone; self.detail = detail; self.action = action
+    }
     var body: some View {
-        Label { Text(title) } icon: { Image(systemName: icon).foregroundStyle(NativePalette.blue) }
+        HStack(spacing: 12) {
+            NativeIconTile(icon: icon, tone: tone)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(action ? tone : NativePalette.ink).multilineTextAlignment(.leading)
+                if let detail, !detail.isEmpty {
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2).opacity(enabled ? 1 : 0.45).contentShape(Rectangle())
     }
 }
 
@@ -150,7 +200,7 @@ struct NativeChoice: View {
     private var current: String { options.first { $0.value == selection }?.title ?? selection }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Menu {
                 Picker(label, selection: $selection) { ForEach(options, id: \.self) { Text($0.title).tag($0.value) } }
             } label: {
@@ -224,20 +274,21 @@ extension View {
     /// White card with a hairline border and the soft blue shadow used across the website.
     func nativeCard(padding: CGFloat = 16) -> some View {
         self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(NativePalette.border))
-            .shadow(color: NativePalette.blue.opacity(0.07), radius: 12, x: 0, y: 4)
+            .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(NativePalette.border))
+            .shadow(color: NativePalette.blue.opacity(0.08), radius: 16, x: 0, y: 6)
     }
 }
 
 struct NativeSecondaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).frame(maxWidth: .infinity).frame(minHeight: 50)
+        configuration.label.font(.headline).multilineTextAlignment(.center)
+            .padding(.horizontal, 16).frame(maxWidth: .infinity).frame(minHeight: 54)
             .foregroundStyle(NativePalette.ink.opacity(enabled ? 1 : 0.4))
-            .background(NativePalette.surface.opacity(configuration.isPressed ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(NativePalette.fieldBorder))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .background(NativePalette.surface.opacity(configuration.isPressed ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(NativePalette.fieldBorder))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -249,9 +300,9 @@ struct NativeField<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(NativePalette.ink)
-            content().padding(.horizontal, 14).frame(minHeight: 52)
-                .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(NativePalette.fieldBorder))
+            content().padding(.horizontal, 16).frame(minHeight: 54)
+                .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(NativePalette.fieldBorder))
             if let help { Text(help).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -304,17 +355,185 @@ struct NativeAuthScreen<Content: View>: View {
 
 struct NativeChip: View {
     let title: String
+    var icon: String? = nil
     let selected: Bool
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? Color.white : NativePalette.ink)
-                .padding(.horizontal, 14).frame(minHeight: 36)
-                .background(selected ? NativePalette.blue : NativePalette.surface, in: Capsule())
-                .overlay(Capsule().stroke(selected ? Color.clear : NativePalette.border))
-                .contentShape(Capsule())
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).font(.footnote.weight(.semibold)) }
+                Text(title).font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(selected ? Color.white : NativePalette.ink)
+            .padding(.horizontal, 14).frame(minHeight: 38)
+            .background(selected ? NativePalette.blue : NativePalette.blue.opacity(0.08), in: Capsule())
+            .overlay(Capsule().stroke(selected ? Color.clear : NativePalette.blue.opacity(0.14)))
+            .contentShape(Capsule())
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Read-only capsule for short facts such as offered services.
+struct NativeTag: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        Text(title).font(.subheadline.weight(.medium)).foregroundStyle(NativePalette.ink)
+            .padding(.horizontal, 12).frame(minHeight: 32)
+            .background(NativePalette.blue.opacity(0.08), in: Capsule())
+    }
+}
+
+struct NativeFlowLayout: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let result = arrange(subviews, width: width)
+        return CGSize(width: width.isFinite ? width : result.width, height: result.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(subviews, width: bounds.width)
+        for index in subviews.indices {
+            let frame = result.frames[index]
+            subviews[index].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (frames: [CGRect], width: CGFloat, height: CGFloat) {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var used: CGFloat = 0
+        for subview in subviews {
+            var size = subview.sizeThatFits(.unspecified)
+            if size.width > width { size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            if x > 0 && x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+            frames.append(CGRect(x: x, y: y, width: size.width, height: size.height))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+            used = max(used, x - spacing)
+        }
+        return (frames, used, y + rowHeight)
+    }
+}
+
+/// Wraps short items such as chips onto as many lines as they need.
+struct NativeFlow<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        NativeFlowLayout(spacing: spacing).callAsFunction { content() }
+    }
+}
+
+/// Text input with its label kept visible above the value.
+struct NativeInput: View {
+    let label: String
+    @Binding var text: String
+    let prompt: String
+    let lines: ClosedRange<Int>?
+    @FocusState private var focused: Bool
+    init(_ label: String, text: Binding<String>, prompt: String = "", lines: ClosedRange<Int>? = nil) {
+        self.label = label; self._text = text; self.prompt = prompt; self.lines = lines
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(focused ? NativePalette.blue : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+            Group {
+                if let lines { TextField(prompt, text: $text, axis: .vertical).lineLimit(lines) }
+                else { TextField(prompt, text: $text) }
+            }.focused($focused).accessibilityLabel(label)
+        }
+        .padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle()).onTapGesture { focused = true }
+    }
+}
+
+/// Single choice shown as wrapping chips, for short option lists.
+struct NativeChipPicker: View {
+    let label: String
+    @Binding var selection: String
+    let options: [NativeOption]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+            NativeFlow {
+                ForEach(options, id: \.self) { option in
+                    NativeChip(title: option.title, selected: selection == option.value) { selection = option.value }
+                }
+            }
+        }.padding(.vertical, 4)
+    }
+}
+
+/// Radio-style row for mutually exclusive choices that need an explanation.
+struct NativeOptionRow: View {
+    let title: String
+    var detail: String? = nil
+    let selected: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.title3)
+                    .foregroundStyle(selected ? NativePalette.blue : Color.secondary.opacity(0.6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(NativePalette.ink).multilineTextAlignment(.leading)
+                    if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
+                }
+                Spacer(minLength: 0)
+            }.padding(.vertical, 2).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Label above its value, so long values wrap instead of being squeezed beside the label.
+struct NativeDetail: View {
+    let label: String
+    let value: String
+    init(_ label: String, value: String) { self.label = label; self.value = value }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(value).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct NativeStars: View {
+    let rating: Double
+    var font: Font = .footnote
+    private func symbol(_ index: Int) -> String {
+        if rating >= Double(index) - 0.25 { return "star.fill" }
+        return rating >= Double(index) - 0.75 ? "star.leadinghalf.filled" : "star"
+    }
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(1...5, id: \.self) { index in Image(systemName: symbol(index)) }
+        }
+        .font(font).foregroundStyle(NativePalette.amber)
+        .accessibilityElement().accessibilityLabel(String(format: "%.1f out of 5 stars", rating))
+    }
+}
+
+struct NativeStarPicker: View {
+    @Binding var rating: Int
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(1...5, id: \.self) { value in
+                Button { rating = value } label: {
+                    Image(systemName: value <= rating ? "star.fill" : "star").font(.title)
+                        .foregroundStyle(value <= rating ? NativePalette.amber : Color.secondary.opacity(0.45))
+                        .frame(width: 48, height: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(value) + (value == 1 ? " star" : " stars"))
+                .accessibilityAddTraits(value == rating ? .isSelected : [])
+            }
+        }.frame(maxWidth: .infinity)
     }
 }
 

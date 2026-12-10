@@ -7,25 +7,39 @@ struct NativeBusinessView: View {
     var body: some View {
         AplimeList {
             Section { NativeHero(title: "Your business on Aplime", subtitle: "Keep your services, availability, and portfolio ready for your next customer.") }
-            Section("Business setup") {
-                if let pro {
+            if let pro {
+                Section {
                     ProfessionalRow(pro: pro)
-                    LabeledContent("Marketplace review", value: (pro.reviewStatus ?? "draft").replacingOccurrences(of: "_", with: " ").capitalized)
-                    if let note = pro.reviewNote, !note.isEmpty { Text(note) }
-                    if let note = pro.suspensionNote, !note.isEmpty { Text(note).foregroundStyle(.red) }
+                    HStack {
+                        Text("Marketplace review").foregroundStyle(NativePalette.ink)
+                        Spacer(minLength: 8)
+                        NativeBadge(title: (pro.reviewStatus ?? "draft").replacingOccurrences(of: "_", with: " ").capitalized, status: pro.reviewStatus ?? "draft")
+                    }
+                    if let note = pro.reviewNote, !note.isEmpty { Text(note).font(.subheadline) }
+                    if let note = pro.suspensionNote, !note.isEmpty { Label(note, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(NativePalette.danger) }
                 }
-                ForEach(session.workspace?.discoveryRequirements ?? [], id: \.self) { Text($0).font(.footnote) }
-                NavigationLink("Business details", destination: NativeBusinessEditor())
+            }
+            if !(session.workspace?.discoveryRequirements ?? []).isEmpty {
+                Section("Remaining setup steps") {
+                    ForEach(session.workspace?.discoveryRequirements ?? [], id: \.self) { requirement in
+                        Label { Text(requirement).font(.subheadline) } icon: { Image(systemName: "circle").foregroundStyle(NativePalette.warning) }
+                    }
+                }
+            }
+            Section("Business setup") {
+                NavigationLink { NativeBusinessEditor() } label: { NativeRowLabel("Business details", icon: "building.2") }
                 if pro != nil {
-                    NavigationLink("Logo, cover and work photos", destination: NativeBusinessImages())
-                    NavigationLink("Services, availability and working hours", destination: NativePreferences())
-                    NavigationLink("Identity verification", destination: NativeIdentity())
-                    NavigationLink("Subscription", destination: NativeSubscriptionView())
-                    Button("Submit business for review") { Task { await session.perform {
-                        let _: EmptyResponse = try await session.api.request("profile/submit-review", method: "POST", body: [:])
-                        await session.refresh(); session.notice = "Your business was submitted for review."
-                    } } }.disabled(session.busy || ["pending", "approved"].contains(pro?.reviewStatus ?? ""))
+                    NavigationLink { NativeBusinessImages() } label: { NativeRowLabel("Logo, cover and work photos", icon: "photo.on.rectangle") }
+                    NavigationLink { NativePreferences() } label: { NativeRowLabel("Services, availability and working hours", icon: "clock") }
+                    NavigationLink { NativeIdentity() } label: { NativeRowLabel("Identity verification", icon: "checkmark.shield") }
+                    NavigationLink { NativeSubscriptionView() } label: { NativeRowLabel("Subscription", icon: "creditcard") }
                 }
+            }
+            if pro != nil {
+                Section { Button("Submit business for review") { Task { await session.perform {
+                    let _: EmptyResponse = try await session.api.request("profile/submit-review", method: "POST", body: [:])
+                    await session.refresh(); session.notice = "Your business was submitted for review."
+                } } }.disabled(session.busy || ["pending", "approved"].contains(pro?.reviewStatus ?? "")).nativePrimaryAction() }
             }
         }.navigationTitle("My business").nativeErrors().refreshable { await session.refresh() }
     }
@@ -41,20 +55,20 @@ struct NativeAddressPicker: View {
     @State private var error: String?
     @State private var busy = false
     var body: some View {
-        if !selectedAddress.isEmpty { Label(selectedAddress, systemImage: "mappin.circle") }
-        TextField("Search street address", text: $query).onChange(of: query) { _, _ in options = [] }
-        Button(busy ? "Searching…" : "Find address") { Task {
+        if !selectedAddress.isEmpty { NativeRowLabel(selectedAddress, icon: "mappin.circle.fill", tone: NativePalette.success, detail: "Selected address") }
+        NativeInput("Search street address", text: $query, prompt: "Street, city and state").onChange(of: query) { _, _ in options = [] }
+        Button { Task {
             busy = true; defer { busy = false }
             let searched = query
             do {
                 let result: [AddressSuggestion] = try await session.api.request("locations/autocomplete", query: [.init(name: "q", value: searched), .init(name: "sessionToken", value: token)])
                 if query == searched { options = result; error = nil }
             } catch { self.error = error.localizedDescription }
-        } }.disabled(busy || query.count < 3 || query.count > 200)
+        } } label: { NativeRowLabel(busy ? "Searching…" : "Find address", icon: "magnifyingglass", action: true) }.disabled(busy || query.count < 3 || query.count > 200)
         ForEach(options) { option in
-            Button(option.label) { placeID = option.placeId; selectedAddress = option.label; options = [] }
+            Button { placeID = option.placeId; selectedAddress = option.label; options = [] } label: { NativeRowLabel(option.label, icon: "mappin.and.ellipse") }
         }
-        if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(NativePalette.danger) }
     }
 }
 
@@ -88,36 +102,40 @@ struct NativeBusinessEditor: View {
     private var pro: Professional? { session.workspace?.profiles?.first { $0.id == session.workspace?.user.id } }
     var body: some View {
         AplimeForm {
-            if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await load() } } }
+            if let error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger)
+                    Button { Task { await load() } } label: { NativeRowLabel("Retry", icon: "arrow.clockwise", action: true) }
+                }
+            }
             Section("Your business") {
-                TextField("Business name", text: $business)
+                NativeInput("Business name", text: $business)
                 Picker("Primary service", selection: $category) { ForEach(form?.categories ?? [], id: \.self) { Text($0).tag($0) } }
-                TextField("About your business", text: $bio, axis: .vertical).lineLimit(4...10)
-                TextField("Starting hourly rate ($)", text: $rate).keyboardType(.decimalPad)
+                NativeInput("About your business", text: $bio, prompt: "Experience, specialties and what customers can expect.", lines: 4...10)
+                NativeInput("Starting hourly rate ($)", text: $rate, prompt: "0.00").keyboardType(.decimalPad)
                 Stepper("Service radius: \(radius) miles", value: $radius, in: 1...100)
                 Toggle("Available for projects", isOn: $available)
             }
             Section("Private business location") { NativeAddressPicker(placeID: $placeID, selectedAddress: $address) }
-            Section("Public business information") {
+            Section {
                 ForEach(form?.fields ?? []) { field in
-                    TextField(field.label, text: Binding(get: { details[field.key]?.text ?? "" }, set: { details[field.key] = .string($0) }), axis: .vertical).lineLimit(1...5)
+                    NativeInput(field.label, text: Binding(get: { details[field.key]?.text ?? "" }, set: { details[field.key] = .string($0) }), lines: 1...5)
                 }
-                TextField("Years of experience (optional)", text: numberField("yearsExperience")).keyboardType(.numberPad)
-                TextField("Team size (optional)", text: numberField("teamSize")).keyboardType(.numberPad)
+                NativeInput("Years of experience (optional)", text: numberField("yearsExperience")).keyboardType(.numberPad)
+                NativeInput("Team size (optional)", text: numberField("teamSize")).keyboardType(.numberPad)
                 Picker("Business type", selection: Binding(get: { details["businessType"]?.text ?? "" }, set: { if $0.isEmpty { details.removeValue(forKey: "businessType") } else { details["businessType"] = .string($0) } })) {
                     Text("Not specified").tag("")
                     ForEach(["Sole proprietor", "LLC", "Corporation", "Partnership", "Other"], id: \.self) { Text($0).tag($0) }
                 }
-                Text("License, insurance and qualifications are self-reported. Identity verification is a separate step.").font(.footnote)
-            }
-            Button("Save business details") { Task { await session.perform {
+            } header: { Text("Public business information") } footer: { Text("License, insurance and qualifications are self-reported. Identity verification is a separate step.") }
+            Section { Button("Save business details") { Task { await session.perform {
                 let _: EmptyResponse = try await session.api.request("profile", method: "PUT", body: [
                     "business": business, "category": category, "bio": bio, "rate": Double(rate) ?? 0,
                     "serviceRadiusMiles": radius, "available": available, "availability": pro?.availability ?? ["Mon", "Tue", "Wed", "Thu", "Fri"],
                     "placeId": placeID, "address": address, "details": details.mapValues(\.value)
                 ])
                 await session.refresh(); dismiss()
-            } } }.disabled(session.busy || form == nil || business.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || placeID.isEmpty || Double(rate) == nil)
+            } } }.disabled(session.busy || form == nil || business.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || placeID.isEmpty || Double(rate) == nil).nativePrimaryAction() }
         }.navigationTitle("Business details").nativeErrors().task {
             if let pro { business = pro.business; category = pro.category; bio = pro.bio; rate = String(pro.rate); radius = pro.serviceRadiusMiles ?? 25; available = pro.available ?? true; details = pro.details ?? [:]; placeID = pro.placeId ?? ""; address = pro.address ?? "" }
             await load()
@@ -147,6 +165,8 @@ struct NativePreferences: View {
             Section("Project preferences") {
                 Toggle("Available for new projects", isOn: $available)
                 Stepper("Within \(radius) miles", value: $radius, in: 1...100)
+            }
+            Section("Services you offer") {
                 ForEach(forms) { item in
                     Toggle(item.category, isOn: Binding(get: { services.contains(item.category) }, set: { if $0 { services.insert(item.category) } else { services.remove(item.category) } }))
                 }
@@ -156,17 +176,17 @@ struct NativePreferences: View {
                 ForEach(days, id: \.self) { day in
                     Toggle(day, isOn: Binding(get: { hours[day] != nil }, set: { hours[day] = $0 ? .init(start: "09:00", end: "17:00") : nil }))
                     if hours[day] != nil {
-                        HStack {
-                            TextField("Start HH:MM", text: Binding(get: { hours[day]?.start ?? "" }, set: { hours[day]?.start = $0 })).keyboardType(.numbersAndPunctuation)
-                            TextField("End HH:MM", text: Binding(get: { hours[day]?.end ?? "" }, set: { hours[day]?.end = $0 })).keyboardType(.numbersAndPunctuation)
+                        HStack(spacing: 16) {
+                            NativeInput("Start (HH:MM)", text: Binding(get: { hours[day]?.start ?? "" }, set: { hours[day]?.start = $0 })).keyboardType(.numbersAndPunctuation)
+                            NativeInput("End (HH:MM)", text: Binding(get: { hours[day]?.end ?? "" }, set: { hours[day]?.end = $0 })).keyboardType(.numbersAndPunctuation)
                         }
                     }
                 }
             }
-            Button("Save preferences") { Task { await session.perform {
+            Section { Button("Save preferences") { Task { await session.perform {
                 let _: EmptyResponse = try await session.api.request("profile/preferences", method: "PUT", body: ["serviceCategories": services.sorted(), "serviceRadiusMiles": radius, "available": available, "timeZone": zone, "weeklyHours": hours.mapValues { ["start": $0.start, "end": $0.end] }])
                 await session.refresh(); session.notice = "Preferences saved."
-            } } }.disabled(session.busy || services.isEmpty || forms.isEmpty)
+            } } }.disabled(session.busy || services.isEmpty || forms.isEmpty).nativePrimaryAction() }
         }.navigationTitle("Project preferences").nativeErrors().task {
             if let pro = session.workspace?.profiles?.first(where: { $0.id == session.workspace?.user.id }) {
                 services = Set(pro.serviceCategories ?? [pro.category]); hours = pro.weeklyHours ?? [:]; radius = pro.serviceRadiusMiles ?? 25; available = pro.available ?? true; zone = pro.timeZone ?? zone
@@ -187,17 +207,17 @@ struct NativeBusinessImages: View {
     private var images: [Professional.Photo] { session.workspace?.profiles?.first { $0.id == session.workspace?.user.id }?.images ?? [] }
     var body: some View {
         AplimeList {
-            Section("Branding and portfolio") {
-                Text("Save your business first. Updated portfolio images follow the same marketplace review process as the website.").font(.footnote)
+            Section {
                 Picker("Image position", selection: $slot) { Text("Logo").tag("logo"); Text("Cover").tag("cover"); ForEach(1...30, id: \.self) { Text("Work photo \($0)").tag("work-\($0)") } }
-                PhotosPicker(selection: $selection, matching: .images) { Label("Upload or replace photo", systemImage: "photo.badge.plus") }.disabled(session.busy)
+                PhotosPicker(selection: $selection, matching: .images) { NativeRowLabel("Upload or replace photo", icon: "photo.badge.plus", action: true) }.disabled(session.busy)
                 if pendingData != nil {
-                    Button("Retry uploading selected photo") { Task { await session.perform { try await uploadPending() } } }.disabled(session.busy)
-                    Text("The selected photo stays available for retry while this screen is open.").font(.footnote)
+                    Button { Task { await session.perform { try await uploadPending() } } } label: { NativeRowLabel("Retry uploading selected photo", icon: "arrow.clockwise", detail: "The selected photo stays available while this screen is open.", action: true) }.disabled(session.busy)
                 }
-                ForEach(images) { photo in
-                    Text(photo.slot.capitalized).font(.headline); NativeRemotePhoto(path: photo.url)
-                    Button("Remove photo", role: .destructive) { removal = photo }.disabled(session.busy)
+            } header: { Text("Branding and portfolio") } footer: { Text("Save your business first. Updated portfolio images follow the same marketplace review process as the website.") }
+            ForEach(images) { photo in
+                Section(photo.slot.replacingOccurrences(of: "-", with: " ").capitalized) {
+                    NativeRemotePhoto(path: photo.url)
+                    Button(role: .destructive) { removal = photo } label: { NativeRowLabel("Remove photo", icon: "trash", tone: NativePalette.danger, action: true) }.disabled(session.busy)
                 }
             }
         }.navigationTitle("Business photos").nativeErrors()
@@ -245,17 +265,27 @@ struct NativeIdentity: View {
     @SwiftUI.State private var state: State?
     var body: some View {
         AplimeForm {
-            Text("Verify your identity securely with Stripe. Aplime receives the verification result; never send identity documents through chat.")
-            if let state { LabeledContent("Status", value: state.status.replacingOccurrences(of: "_", with: " ").capitalized); if let message = state.message { Text(message) } }
+            Section { NativeHero(title: "Verify your identity", subtitle: "Verify your identity securely with Stripe. Aplime receives the verification result; never send identity documents through chat.") }
+            if let state {
+                Section {
+                    HStack {
+                        Text("Status").foregroundStyle(NativePalette.ink)
+                        Spacer(minLength: 8)
+                        NativeBadge(title: state.status.replacingOccurrences(of: "_", with: " ").capitalized, status: state.status)
+                    }
+                    if let message = state.message { Text(message).font(.subheadline) }
+                }
+            }
             if state?.status != "verified" && state?.status != "processing" {
-                Button("Start or continue verification") { Task { await session.perform {
+                Section { Button("Start or continue verification") { Task { await session.perform {
                     let result: State = try await session.api.request("profile/identity", method: "POST", body: [:])
                     state = result
                     if let value = result.url { try openStripe(value, open: openURL) }
-                } } }.disabled(session.busy)
+                } } }.disabled(session.busy).nativePrimaryAction() }
             }
-            Button("Refresh status") { Task { await load() } }
-            Text("Verification completes only after Stripe confirms the result. It does not verify licenses or insurance.").font(.footnote)
+            Section {
+                Button { Task { await load() } } label: { NativeRowLabel("Refresh status", icon: "arrow.clockwise", action: true) }
+            } footer: { Text("Verification completes only after Stripe confirms the result. It does not verify licenses or insurance.") }
         }.navigationTitle("Identity verification").nativeErrors().task { await load() }
             .onChange(of: scenePhase) { _, value in if value == .active { Task { await load() } } }
     }

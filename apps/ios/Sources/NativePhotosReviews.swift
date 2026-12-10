@@ -33,17 +33,17 @@ struct NativeProjectPhotos: View {
             Section("Project photos (\(files.count)/5)") {
                 ForEach(files) { file in
                     ProjectPhotoView(file: file, expandable: true)
-                    Button("Remove " + file.name, role: .destructive) { remove = file }.disabled(session.busy)
+                    Button(role: .destructive) { remove = file } label: { NativeRowLabel("Remove " + file.name, icon: "trash", tone: NativePalette.danger, action: true) }.disabled(session.busy)
                 }
                 if files.count < 5 && pendingData == nil {
-                    PhotosPicker(selection: $selection, matching: .images) { Label("Add photo", systemImage: "photo.badge.plus") }.disabled(session.busy)
+                    PhotosPicker(selection: $selection, matching: .images) { NativeRowLabel("Add photo", icon: "photo.badge.plus", action: true) }.disabled(session.busy)
                 }
                 if pendingData != nil {
-                    Button("Retry unfinished upload") { Task { await upload() } }.disabled(session.busy)
-                    Button("Discard unfinished upload", role: .destructive) { Task { await session.perform {
+                    Button { Task { await upload() } } label: { NativeRowLabel("Retry unfinished upload", icon: "arrow.clockwise", action: true) }.disabled(session.busy)
+                    Button(role: .destructive) { Task { await session.perform {
                         if let id = pendingID { let _: EmptyResponse = try await session.api.request("uploads/" + id, method: "DELETE") }
                         pendingID = nil; pendingData = nil; selection = nil
-                    } } }.disabled(session.busy)
+                    } } } label: { NativeRowLabel("Discard unfinished upload", icon: "xmark.circle", tone: NativePalette.danger, action: true) }.disabled(session.busy)
                 }
                 if session.busy { ProgressView("Saving photo…") }
             }
@@ -96,23 +96,27 @@ struct NativeReviewEditor: View {
     var body: some View {
         AplimeForm {
             Section("Your experience") {
-                Picker("Rating", selection: $rating) { Text("Choose a rating").tag(0); ForEach(1...5, id: \.self) { Text("\($0) stars").tag($0) } }
-                TextField("Your review", text: $bodyText, axis: .vertical).lineLimit(4...12)
+                VStack(spacing: 6) {
+                    NativeStarPicker(rating: $rating)
+                    Text(rating == 0 ? "Tap a star to rate" : "\(rating) of 5 stars").font(.footnote).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity).padding(.vertical, 6)
+                NativeInput("Your review", text: $bodyText, prompt: "Share how the work went.", lines: 4...12)
                 Toggle("Show my first name and last initial", isOn: $showName)
             }
             Section("Optional photos (\(photos.count)/5)") {
                 ForEach(photos) { photo in
                     NativeRemotePhoto(path: photo.url)
-                    Button("Remove photo", role: .destructive) { Task { await session.perform {
+                    Button(role: .destructive) { Task { await session.perform {
                         let _: EmptyResponse = try await session.api.request("projects/\(project.id)/review-photos/\(photo.slot)", method: "DELETE")
                         try await loadPhotos()
-                    } } }.disabled(session.busy)
+                    } } } label: { NativeRowLabel("Remove photo", icon: "trash", tone: NativePalette.danger, action: true) }.disabled(session.busy)
                 }
-                if loaded && photos.count < 5 { PhotosPicker(selection: $selection, matching: .images) { Label("Add review photo", systemImage: "photo.badge.plus") }.disabled(session.busy) }
-                if !loaded { Button("Load photos") { Task { await session.perform { try await loadPhotos() } } } }
+                if loaded && photos.count < 5 { PhotosPicker(selection: $selection, matching: .images) { NativeRowLabel("Add review photo", icon: "photo.badge.plus", action: true) }.disabled(session.busy) }
+                if !loaded { Button { Task { await session.perform { try await loadPhotos() } } } label: { NativeRowLabel("Load photos", icon: "arrow.clockwise", action: true) } }
             }
-            Text("You can submit one review per completed project. After submission, the review and its photos cannot be edited. The professional may reply once.").font(.footnote)
-            Button("Preview review") { confirm = true }.buttonStyle(NativePrimaryButton()).disabled(session.busy || rating == 0 || !loaded || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bodyText.count > 2000)
+            Section {
+                Button("Preview review") { confirm = true }.buttonStyle(NativePrimaryButton()).disabled(session.busy || rating == 0 || !loaded || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bodyText.count > 2000)
+            } footer: { Text("You can submit one review per completed project. After submission, the review and its photos cannot be edited. The professional may reply once.") }.nativeBareRow()
         }.navigationTitle("Review completed work").nativeErrors()
             .task { await session.perform { try await loadPhotos() } }
             .onChange(of: selection) { _, value in guard let value else { return }; Task { await session.perform {
@@ -124,15 +128,15 @@ struct NativeReviewEditor: View {
             .sheet(isPresented: $confirm) {
                 NavigationStack {
                     AplimeList {
-                        Label("\(rating) stars", systemImage: "star.fill").foregroundStyle(.orange)
-                        Text(bodyText)
-                        Text(showName ? "Your first name and last initial will be public." : "Published without your name.").font(.footnote)
-                        ForEach(photos) { NativeRemotePhoto(path: $0.url) }
-                        Text("This review and its photos cannot be edited after publishing.").font(.footnote)
-                        Button("Publish final review") { Task { await session.perform {
+                        Section {
+                            NativeStars(rating: Double(rating), font: .title3)
+                            Text(bodyText)
+                            ForEach(photos) { NativeRemotePhoto(path: $0.url) }
+                        } footer: { Text((showName ? "Your first name and last initial will be public." : "Published without your name.") + " This review and its photos cannot be edited after publishing.") }
+                        Section { Button("Publish final review") { Task { await session.perform {
                             let _: EmptyResponse = try await session.api.request("projects/\(project.id)/review", method: "POST", body: ["rating": rating, "body": bodyText, "showName": showName])
                             confirm = false; await session.refresh(); dismiss()
-                        } } }.disabled(session.busy)
+                        } } }.disabled(session.busy).nativePrimaryAction() }
                     }.navigationTitle("Preview review").toolbar { Button("Back to editing") { confirm = false } }.nativeErrors()
                 }.environmentObject(session)
             }
@@ -143,11 +147,18 @@ struct NativeReviewEditor: View {
 struct NativeRemotePhoto: View {
     @EnvironmentObject private var session: SessionStore
     let path: String
+    var tile: CGSize? = nil
     @State private var fullScreen = false
     var body: some View {
         if let url = URL(string: path, relativeTo: session.api.config.apiURL)?.absoluteURL, url.scheme == "https" {
             Button { fullScreen = true } label: {
-                AsyncImage(url: url) { image in image.resizable().scaledToFit().frame(maxHeight: 260) } placeholder: { Image(systemName: "photo").frame(height: 100) }
+                AsyncImage(url: url) { image in
+                    if let tile { image.resizable().scaledToFill().frame(width: tile.width, height: tile.height).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)) }
+                    else { image.resizable().scaledToFit().frame(maxHeight: 260).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)) }
+                } placeholder: {
+                    Image(systemName: "photo").foregroundStyle(.secondary).frame(width: tile?.width, height: tile?.height ?? 100)
+                        .background(NativePalette.blue.opacity(tile == nil ? 0 : 0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
             }.buttonStyle(.plain).accessibilityLabel("View full photo")
             .sheet(isPresented: $fullScreen) {
                 NavigationStack { NativeImageViewer(url: url).toolbar { Button("Close") { fullScreen = false } } }
@@ -169,34 +180,51 @@ struct NativeReviewsView: View {
     var body: some View {
         AplimeList {
             if proID != nil {
-                Picker("Sort", selection: $sort) { Text("Newest").tag("newest"); Text("Highest").tag("highest"); Text("Lowest").tag("lowest") }
-                Picker("Rating", selection: $rating) { Text("All ratings").tag(0); ForEach(1...5, id: \.self) { Text("\($0) stars").tag($0) } }
+                Section {
+                    Picker("Sort", selection: $sort) { Text("Newest").tag("newest"); Text("Highest").tag("highest"); Text("Lowest").tag("lowest") }.pickerStyle(.segmented)
+                    Picker("Rating", selection: $rating) { Text("All ratings").tag(0); ForEach(1...5, id: \.self) { Text("\($0) stars").tag($0) } }
+                }
             }
-            if let error { Text(error).foregroundStyle(.red); Button("Try again") { Task { await load() } } }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger)
+                Button { Task { await load() } } label: { NativeRowLabel("Try again", icon: "arrow.clockwise", action: true) }
+            }
             ForEach(reviews.filter { rating == 0 || $0.rating == rating }) { review in
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("\(review.rating) stars", systemImage: "star.fill").foregroundStyle(.orange)
-                    Text(review.reviewer ?? "Customer").font(.caption)
-                    Text(review.body)
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            NativeStars(rating: Double(review.rating))
+                            Text(review.reviewer ?? "Customer").font(.footnote.weight(.semibold)).foregroundStyle(NativePalette.ink)
+                            Spacer(minLength: 0)
+                        }
+                        Text(review.body).fixedSize(horizontal: false, vertical: true)
+                        Text(nativeDate(review.createdAt)).font(.caption).foregroundStyle(.secondary)
+                    }.padding(.vertical, 4)
                     ForEach(review.photos ?? []) { NativeRemotePhoto(path: $0.url) }
-                    if let projectID = review.projectId { NavigationLink("View review photos", destination: NativeSubmittedReviewPhotos(projectID: projectID)) }
-                    if let reply = review.reply { Text("Professional response").font(.headline); Text(reply) }
-                    else if session.workspace?.user.role == "pro", proID == nil || proID == session.workspace?.user.id {
-                        Button("Reply once") { replyTo = review }
+                    if let projectID = review.projectId { NavigationLink { NativeSubmittedReviewPhotos(projectID: projectID) } label: { NativeRowLabel("View review photos", icon: "photo.on.rectangle") } }
+                    if let reply = review.reply {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Professional response").font(.footnote.weight(.semibold)).foregroundStyle(NativePalette.blue)
+                            Text(reply).fixedSize(horizontal: false, vertical: true)
+                        }.padding(.vertical, 4)
                     }
-                }.padding(.vertical, 8)
+                    else if session.workspace?.user.role == "pro", proID == nil || proID == session.workspace?.user.id {
+                        Button { replyTo = review } label: { NativeRowLabel("Reply once", icon: "arrowshape.turn.up.left", action: true) }
+                    }
+                }
             }
-            if nextOffset != nil { Button("Load more") { Task { await load(more: true) } } }
-            Section { NavigationLink("Report a review to support", destination: NativeSupportView()) }
+            if nextOffset != nil { Button { Task { await load(more: true) } } label: { NativeRowLabel("Load more", icon: "arrow.down.circle", action: true) } }
+            Section { NavigationLink { NativeSupportView() } label: { NativeRowLabel("Report a review to support", icon: "flag") } }
         }.navigationTitle("Reviews").task(id: sort + String(rating)) { await load() }.refreshable { await load() }
             .sheet(item: $replyTo) { review in NavigationStack { AplimeForm {
-                Text(review.body)
-                TextField("Your response", text: $reply, axis: .vertical).lineLimit(4...10)
-                Text("You can reply once. Your submitted response cannot be edited.").font(.footnote)
-                Button("Submit response") { Task { await session.perform {
+                Section {
+                    Text(review.body).foregroundStyle(.secondary)
+                    NativeInput("Your response", text: $reply, lines: 4...10)
+                } footer: { Text("You can reply once. Your submitted response cannot be edited.") }
+                Section { Button("Submit response") { Task { await session.perform {
                     let _: EmptyResponse = try await session.api.request("reviews/\(review.id)/reply", method: "POST", body: ["reply": reply])
                     replyTo = nil; reply = ""; await session.refresh(); await load()
-                } } }.disabled(session.busy || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reply.count > 1500)
+                } } }.disabled(session.busy || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || reply.count > 1500).nativePrimaryAction() }
             }.navigationTitle("Reply to review").toolbar { Button("Cancel") { replyTo = nil; reply = "" } }.nativeErrors() }.environmentObject(session) }
     }
     private func load(more: Bool = false) async {
@@ -220,8 +248,11 @@ struct NativeSubmittedReviewPhotos: View {
     var body: some View {
         AplimeList {
             ForEach(photos) { NativeRemotePhoto(path: $0.url) }
-            if let error { Text(error).foregroundStyle(.red); Button("Retry") { Task { await load() } } }
-            else if photos.isEmpty { Text("No photos were attached to this review.") }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger)
+                Button { Task { await load() } } label: { NativeRowLabel("Retry", icon: "arrow.clockwise", action: true) }
+            }
+            else if photos.isEmpty { Text("No photos were attached to this review.").foregroundStyle(.secondary) }
         }.navigationTitle("Review photos").task { await load() }
     }
     private func load() async {

@@ -17,9 +17,9 @@ struct NativeQuestion: View {
                 options: choices(options)
             )
             if value.hasPrefix("Other:") {
-                TextField("Please describe", text: Binding(get: { String(value.dropFirst(7)) }, set: { value = "Other: " + $0 }), axis: .vertical).lineLimit(2...6)
+                NativeInput("Please describe", text: Binding(get: { String(value.dropFirst(7)) }, set: { value = "Other: " + $0 }), lines: 2...6)
             }
-        } else { TextField(question.label, text: $value, axis: .vertical).lineLimit(2...6) }
+        } else { NativeInput(question.label, text: $value, lines: 2...6) }
         if let help = question.help { Text(help).font(.footnote).foregroundStyle(.secondary) }
     }
 }

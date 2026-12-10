@@ -22,8 +22,14 @@ struct NativeErrors: ViewModifier {
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom) {
             if let error = session.error {
-                HStack { Text(error).font(.footnote); Button("Dismiss") { session.error = nil } }
-                    .padding().background(.regularMaterial).accessibilityElement(children: .contain)
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger).accessibilityHidden(true)
+                    Text(error).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Dismiss") { session.error = nil }.font(.footnote.weight(.semibold))
+                }
+                .padding(14).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(NativePalette.border))
+                .padding(.horizontal, 16).padding(.bottom, 8).accessibilityElement(children: .contain)
             }
         }
     }
@@ -48,17 +54,19 @@ struct NativeQuoteEditor: View {
             Section("Estimate") {
                 Toggle("Assessment required before pricing", isOn: $assessment)
                 if !assessment {
-                    TextField("Labor ($)", text: $labor).keyboardType(.decimalPad)
-                    TextField("Materials ($)", text: $materials).keyboardType(.decimalPad)
-                    TextField("Estimated days to finish", text: $days).keyboardType(.numberPad)
+                    NativeInput("Labor ($)", text: $labor, prompt: "0.00").keyboardType(.decimalPad)
+                    NativeInput("Materials ($)", text: $materials, prompt: "0.00").keyboardType(.decimalPad)
+                    NativeInput("Estimated days to finish", text: $days).keyboardType(.numberPad)
                     Toggle("Estimate expires", isOn: $hasExpiry)
                     if hasExpiry { DatePicker("Expiry", selection: $expires, in: Date()...) }
                 }
-                TextField("Work included", text: $details, axis: .vertical).lineLimit(3...8)
-                TextField("Exclusions", text: $exclusions, axis: .vertical).lineLimit(2...6)
-                TextField("Timeline", text: $timeline, axis: .vertical)
             }
-            Button("Submit estimate") { Task { await session.perform {
+            Section("Scope") {
+                NativeInput("Work included", text: $details, lines: 3...8)
+                NativeInput("Exclusions", text: $exclusions, lines: 2...6)
+                NativeInput("Timeline", text: $timeline, lines: 1...4)
+            }
+            Section { Button("Submit estimate") { Task { await session.perform {
                 guard let current = ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == project.id }), let version = current.version else { return }
                 let _: EmptyResponse = try await session.api.request("projects/\(project.id)/actions", method: "POST", body: [
                     "type": "quote", "expectedVersion": version, "assessmentRequired": assessment,
@@ -68,7 +76,7 @@ struct NativeQuoteEditor: View {
                     "expiresAt": !assessment && hasExpiry ? ISO8601DateFormatter().string(from: expires) as Any : NSNull()
                 ])
                 await session.refresh(); dismiss()
-            } } }.disabled(session.busy || (!assessment && (cents(labor) == nil || cents(materials) == nil || (cents(labor) ?? 0) + (cents(materials) ?? 0) < 100 || (Int(days) == nil && timeline.isEmpty))) || details.count > 2000 || exclusions.count > 2000 || timeline.count > 300)
+            } } }.disabled(session.busy || (!assessment && (cents(labor) == nil || cents(materials) == nil || (cents(labor) ?? 0) + (cents(materials) ?? 0) < 100 || (Int(days) == nil && timeline.isEmpty))) || details.count > 2000 || exclusions.count > 2000 || timeline.count > 300).nativePrimaryAction() }
         }.navigationTitle("Your estimate").nativeErrors().onAppear {
             if let quote = session.workspace?.quotes?.first(where: { $0.projectId == project.id && $0.proId == session.workspace?.user.id }) {
                 labor = String(Double(quote.laborAmount ?? 0) / 100); materials = String(Double(quote.materialsAmount ?? 0) / 100)
@@ -90,13 +98,16 @@ struct NativeEstimateHistory: View {
             let estimates = session.workspace?.quotes ?? []
             ForEach(estimates) { estimate in
                 Section(estimate.projectTitle ?? "Project estimate") {
-                    Text(estimate.status.capitalized).foregroundStyle(.blue)
-                    if let amount = estimate.amount { Text((Double(amount) / 100).formatted(.currency(code: "USD"))).font(.headline) }
-                    else { Text("Price pending assessment") }
-                    Text(estimate.description)
-                    Text(estimate.timeline).foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if let amount = estimate.amount { Text((Double(amount) / 100).formatted(.currency(code: "USD"))).font(.title3.bold()).monospacedDigit().foregroundStyle(NativePalette.ink) }
+                        else { Text("Price pending assessment").font(.headline).foregroundStyle(NativePalette.ink) }
+                        Spacer(minLength: 8)
+                        NativeBadge(title: estimate.status.capitalized, status: estimate.status)
+                    }
+                    if !estimate.description.isEmpty { Text(estimate.description) }
+                    if !estimate.timeline.isEmpty { Text(estimate.timeline).foregroundStyle(.secondary) }
                     if let project = ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == estimate.projectId }) {
-                        NavigationLink("View project and estimate", destination: ProjectDetailView(project: project))
+                        NavigationLink { ProjectDetailView(project: project) } label: { NativeRowLabel("View project and estimate", icon: "doc.text.magnifyingglass") }
                     }
                 }
             }
