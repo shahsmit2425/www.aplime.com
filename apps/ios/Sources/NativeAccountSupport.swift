@@ -167,18 +167,19 @@ struct NativeSafetyActions: View {
     var body: some View {
         if otherID != session.workspace?.user.id {
             Button(role: .destructive) { confirmBlock = true } label: { NativeRowLabel(blocked ? "Unblock account" : "Block account", icon: "hand.raised", tone: NativePalette.danger, action: true) }
+                .confirmationDialog(blocked ? "Unblock this account?" : "Block further contact from this account?", isPresented: $confirmBlock, titleVisibility: .visible) {
+                    Button(blocked ? "Unblock" : "Block", role: .destructive) { Task { await session.perform {
+                        let _: EmptyResponse = try await session.api.request("blocked/" + otherID, method: "POST", body: ["blocked": !blocked]); await session.refresh()
+                    } } }
+                }
             Button { reporting = true } label: { NativeRowLabel("Report account", icon: "flag", action: true) }
+                .sheet(isPresented: $reporting) { NavigationStack { AplimeForm {
+                    Section { NativeInput("Describe what happened", text: $report, lines: 4...12) }
+                    Section { Button("Send report to support") { Task { await session.perform {
+                        let _: EmptyResponse = try await session.api.request("support/conversations", method: "POST", body: ["subject": "Report an account", "body": "Account: \(otherID)\n\n" + report])
+                        reporting = false; report = ""; await session.refresh(); session.notice = "Your report was sent to support."
+                    } } }.disabled(session.busy || report.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || report.count > 3000).nativePrimaryAction() }
+                }.navigationTitle("Report account").toolbar { Button("Cancel") { reporting = false } }.nativeErrors() }.environmentObject(session) }
         }
-        Color.clear.confirmationDialog(blocked ? "Unblock this account?" : "Block further contact from this account?", isPresented: $confirmBlock, titleVisibility: .visible) {
-            Button(blocked ? "Unblock" : "Block", role: .destructive) { Task { await session.perform {
-                let _: EmptyResponse = try await session.api.request("blocked/" + otherID, method: "POST", body: ["blocked": !blocked]); await session.refresh()
-            } } }
-        }.sheet(isPresented: $reporting) { NavigationStack { AplimeForm {
-            Section { NativeInput("Describe what happened", text: $report, lines: 4...12) }
-            Section { Button("Send report to support") { Task { await session.perform {
-                let _: EmptyResponse = try await session.api.request("support/conversations", method: "POST", body: ["subject": "Report an account", "body": "Account: \(otherID)\n\n" + report])
-                reporting = false; report = ""; await session.refresh(); session.notice = "Your report was sent to support."
-            } } }.disabled(session.busy || report.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || report.count > 3000).nativePrimaryAction() }
-        }.navigationTitle("Report account").toolbar { Button("Cancel") { reporting = false } }.nativeErrors() }.environmentObject(session) }.nativeHostRow()
     }
 }

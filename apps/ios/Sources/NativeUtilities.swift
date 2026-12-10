@@ -17,6 +17,25 @@ func cents(_ value: String) -> Int? {
     return NSDecimalNumber(decimal: raw).intValue
 }
 
+func nativeMoney(_ cents: Int) -> String { (Double(cents) / 100).formatted(.currency(code: "USD")) }
+
+/// Editable dollars for a stored amount, in the form `cents(_:)` accepts.
+func nativeAmountText(_ cents: Int) -> String {
+    cents % 100 == 0 ? String(cents / 100) : String(format: "%.2f", Double(cents) / 100)
+}
+
+/// Converts between a time picker and the API's 24-hour "HH:mm" strings.
+enum NativeClock {
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+    static func date(_ text: String) -> Date { formatter.date(from: text) ?? formatter.date(from: "09:00") ?? Date() }
+    static func text(_ date: Date) -> String { formatter.string(from: date) }
+}
+
 struct NativeErrors: ViewModifier {
     @EnvironmentObject private var session: SessionStore
     func body(content: Content) -> some View {
@@ -49,22 +68,44 @@ struct NativeQuoteEditor: View {
     @State private var assessment = false
     @State private var hasExpiry = false
     @State private var expires = Date().addingTimeInterval(7 * 86400)
+    private var total: Int? {
+        guard let laborCents = cents(labor), let materialCents = cents(materials) else { return nil }
+        return laborCents + materialCents
+    }
     var body: some View {
         AplimeForm {
-            Section("Estimate") {
-                Toggle("Assessment required before pricing", isOn: $assessment)
-                if !assessment {
-                    NativeInput("Labor ($)", text: $labor, prompt: "0.00").keyboardType(.decimalPad)
-                    NativeInput("Materials ($)", text: $materials, prompt: "0.00").keyboardType(.decimalPad)
-                    NativeInput("Estimated days to finish", text: $days).keyboardType(.numberPad)
-                    Toggle("Estimate expires", isOn: $hasExpiry)
-                    if hasExpiry { DatePicker("Expiry", selection: $expires, in: Date()...) }
+            Section { NativeHero(title: project.title, subtitle: project.category + " · " + project.zip) }
+            Section {
+                Toggle(isOn: $assessment) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Assessment required before pricing").foregroundStyle(NativePalette.ink)
+                        Text("The customer sees “Price pending assessment” until you revise this estimate with a price.").font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
+            if !assessment {
+                Section {
+                    HStack(alignment: .top, spacing: 16) {
+                        NativeInput("Labor ($)", text: $labor, prompt: "0.00").keyboardType(.decimalPad)
+                        Divider()
+                        NativeInput("Materials ($)", text: $materials, prompt: "0.00").keyboardType(.decimalPad)
+                    }
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Estimate total").font(.headline).foregroundStyle(NativePalette.ink)
+                        Spacer(minLength: 8)
+                        Text(total.map(nativeMoney) ?? "—").font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(total == nil ? Color.secondary : NativePalette.ink)
+                    }.padding(.vertical, 2).accessibilityElement(children: .combine)
+                } header: { Text("Price") } footer: { Text("The total must be at least $1.00.") }
+                Section {
+                    NativeInput("Estimated days to finish", text: $days, prompt: "e.g. 3").keyboardType(.numberPad)
+                    Toggle("Estimate expires", isOn: $hasExpiry)
+                    if hasExpiry { DatePicker("Valid until", selection: $expires, in: Date()...) }
+                } header: { Text("Schedule") } footer: { Text("Enter the estimated days or describe the timeline below.") }
+            }
             Section("Scope") {
-                NativeInput("Work included", text: $details, lines: 3...8)
-                NativeInput("Exclusions", text: $exclusions, lines: 2...6)
-                NativeInput("Timeline", text: $timeline, lines: 1...4)
+                NativeInput("Work included", text: $details, prompt: "Describe the work this estimate covers.", lines: 3...8)
+                NativeInput("Exclusions", text: $exclusions, prompt: "Anything this estimate does not cover.", lines: 2...6)
+                NativeInput("Timeline", text: $timeline, prompt: "When you can start and how long it will take.", lines: 1...4)
             }
             Section { Button("Submit estimate") { Task { await session.perform {
                 guard let current = ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == project.id }), let version = current.version else { return }
@@ -77,9 +118,9 @@ struct NativeQuoteEditor: View {
                 ])
                 await session.refresh(); dismiss()
             } } }.disabled(session.busy || (!assessment && (cents(labor) == nil || cents(materials) == nil || (cents(labor) ?? 0) + (cents(materials) ?? 0) < 100 || (Int(days) == nil && timeline.isEmpty))) || details.count > 2000 || exclusions.count > 2000 || timeline.count > 300).nativePrimaryAction() }
-        }.navigationTitle("Your estimate").nativeErrors().onAppear {
+        }.navigationTitle("Your estimate").navigationBarTitleDisplayMode(.inline).nativeErrors().onAppear {
             if let quote = session.workspace?.quotes?.first(where: { $0.projectId == project.id && $0.proId == session.workspace?.user.id }) {
-                labor = String(Double(quote.laborAmount ?? 0) / 100); materials = String(Double(quote.materialsAmount ?? 0) / 100)
+                labor = (quote.laborAmount ?? 0) == 0 ? "" : nativeAmountText(quote.laborAmount ?? 0); materials = nativeAmountText(quote.materialsAmount ?? 0)
                 details = quote.description; exclusions = quote.exclusions; timeline = quote.timeline
                 days = quote.estimatedDays.map(String.init) ?? ""; assessment = quote.assessmentRequired ?? false
                 if let raw = quote.expiresAt {
@@ -99,7 +140,7 @@ struct NativeEstimateHistory: View {
             ForEach(estimates) { estimate in
                 Section(estimate.projectTitle ?? "Project estimate") {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if let amount = estimate.amount { Text((Double(amount) / 100).formatted(.currency(code: "USD"))).font(.title3.bold()).monospacedDigit().foregroundStyle(NativePalette.ink) }
+                        if let amount = estimate.amount { Text(nativeMoney(amount)).font(.title3.bold()).monospacedDigit().foregroundStyle(NativePalette.ink) }
                         else { Text("Price pending assessment").font(.headline).foregroundStyle(NativePalette.ink) }
                         Spacer(minLength: 8)
                         NativeBadge(title: estimate.status.capitalized, status: estimate.status)

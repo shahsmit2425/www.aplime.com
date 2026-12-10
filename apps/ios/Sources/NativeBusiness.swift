@@ -6,7 +6,6 @@ struct NativeBusinessView: View {
     private var pro: Professional? { session.workspace?.profiles?.first { $0.id == session.workspace?.user.id } }
     var body: some View {
         AplimeList {
-            Section { NativeHero(title: "Your business on Aplime", subtitle: "Keep your services, availability, and portfolio ready for your next customer.") }
             if let pro {
                 Section {
                     ProfessionalRow(pro: pro)
@@ -15,24 +14,26 @@ struct NativeBusinessView: View {
                         Spacer(minLength: 8)
                         NativeBadge(title: (pro.reviewStatus ?? "draft").replacingOccurrences(of: "_", with: " ").capitalized, status: pro.reviewStatus ?? "draft")
                     }
-                    if let note = pro.reviewNote, !note.isEmpty { Text(note).font(.subheadline) }
-                    if let note = pro.suspensionNote, !note.isEmpty { Label(note, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(NativePalette.danger) }
+                    if let note = pro.reviewNote, !note.isEmpty { NativeNote(text: note) }
+                    if let note = pro.suspensionNote, !note.isEmpty { NativeNote(text: note, icon: "exclamationmark.triangle.fill", tone: NativePalette.danger) }
                 }
+            } else {
+                Section { NativeHero(title: "Your business on Aplime", subtitle: "Keep your services, availability, and portfolio ready for your next customer.") }
             }
             if !(session.workspace?.discoveryRequirements ?? []).isEmpty {
                 Section("Remaining setup steps") {
                     ForEach(session.workspace?.discoveryRequirements ?? [], id: \.self) { requirement in
-                        Label { Text(requirement).font(.subheadline) } icon: { Image(systemName: "circle").foregroundStyle(NativePalette.warning) }
+                        Label { Text(requirement).font(.subheadline).foregroundStyle(NativePalette.ink) } icon: { Image(systemName: "circle").foregroundStyle(NativePalette.warning) }
                     }
                 }
             }
             Section("Business setup") {
-                NavigationLink { NativeBusinessEditor() } label: { NativeRowLabel("Business details", icon: "building.2") }
-                if pro != nil {
-                    NavigationLink { NativeBusinessImages() } label: { NativeRowLabel("Logo, cover and work photos", icon: "photo.on.rectangle") }
-                    NavigationLink { NativePreferences() } label: { NativeRowLabel("Services, availability and working hours", icon: "clock") }
-                    NavigationLink { NativeIdentity() } label: { NativeRowLabel("Identity verification", icon: "checkmark.shield") }
-                    NavigationLink { NativeSubscriptionView() } label: { NativeRowLabel("Subscription", icon: "creditcard") }
+                NavigationLink { NativeBusinessEditor() } label: { NativeRowLabel("Business details", icon: "building.2", detail: pro == nil ? "Add your name, services and location." : "Name, rate, location and public information.") }
+                if let pro {
+                    NavigationLink { NativeBusinessImages() } label: { NativeRowLabel("Logo, cover and work photos", icon: "photo.on.rectangle", detail: (pro.images ?? []).isEmpty ? "No images uploaded yet." : "\((pro.images ?? []).count) uploaded") }
+                    NavigationLink { NativePreferences() } label: { NativeRowLabel("Services and working hours", icon: "clock", detail: "\((pro.serviceCategories ?? [pro.category]).count) selected · within \(pro.serviceRadiusMiles ?? 25) miles") }
+                    NavigationLink { NativeIdentity() } label: { NativeRowLabel("Identity verification", icon: "checkmark.shield", detail: pro.verified ? "Verified" : "Not verified") }
+                    NavigationLink { NativeSubscriptionView() } label: { NativeRowLabel("Subscription", icon: "creditcard", detail: session.workspace?.membershipActive.map { $0 ? "Active" : "Not active" }) }
                 }
             }
             if pro != nil {
@@ -160,33 +161,49 @@ struct NativePreferences: View {
     @State private var available = true
     @State private var zone = "America/New_York"
     private let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    private let dayNames = ["Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday", "Fri": "Friday", "Sat": "Saturday", "Sun": "Sunday"]
+    private var hoursValid: Bool { hours.values.allSatisfy { $0.start < $0.end } }
+    private func time(_ day: String, _ part: WritableKeyPath<Professional.Hours, String>) -> Binding<Date> {
+        Binding(get: { NativeClock.date(hours[day]?[keyPath: part] ?? "") }, set: { value in
+            guard var entry = hours[day] else { return }
+            entry[keyPath: part] = NativeClock.text(value)
+            hours[day] = entry
+        })
+    }
     var body: some View {
         AplimeForm {
             Section("Project preferences") {
                 Toggle("Available for new projects", isOn: $available)
                 Stepper("Within \(radius) miles", value: $radius, in: 1...100)
             }
-            Section("Services you offer") {
-                ForEach(forms) { item in
-                    Toggle(item.category, isOn: Binding(get: { services.contains(item.category) }, set: { if $0 { services.insert(item.category) } else { services.remove(item.category) } }))
-                }
-            }
-            Section("Call availability") {
-                Picker("Time zone", selection: $zone) { ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0).tag($0) } }
+            Section {
+                NativeFlow {
+                    ForEach(forms) { item in
+                        NativeChip(title: item.category, icon: NativeService.icon(item.category), selected: services.contains(item.category)) {
+                            if services.contains(item.category) { services.remove(item.category) } else { services.insert(item.category) }
+                        }
+                    }
+                }.padding(.vertical, 6)
+            } header: { Text("Services you offer") } footer: { Text("Choose at least one service.") }
+            Section {
+                Picker("Time zone", selection: $zone) { ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ")).tag($0) } }.pickerStyle(.navigationLink)
                 ForEach(days, id: \.self) { day in
-                    Toggle(day, isOn: Binding(get: { hours[day] != nil }, set: { hours[day] = $0 ? .init(start: "09:00", end: "17:00") : nil }))
+                    Toggle(dayNames[day] ?? day, isOn: Binding(get: { hours[day] != nil }, set: { hours[day] = $0 ? .init(start: "09:00", end: "17:00") : nil }))
                     if hours[day] != nil {
-                        HStack(spacing: 16) {
-                            NativeInput("Start (HH:MM)", text: Binding(get: { hours[day]?.start ?? "" }, set: { hours[day]?.start = $0 })).keyboardType(.numbersAndPunctuation)
-                            NativeInput("End (HH:MM)", text: Binding(get: { hours[day]?.end ?? "" }, set: { hours[day]?.end = $0 })).keyboardType(.numbersAndPunctuation)
+                        HStack(spacing: 8) {
+                            Text("From").foregroundStyle(.secondary)
+                            DatePicker((dayNames[day] ?? day) + " start time", selection: time(day, \.start), displayedComponents: .hourAndMinute).labelsHidden()
+                            Spacer(minLength: 8)
+                            Text("to").foregroundStyle(.secondary)
+                            DatePicker((dayNames[day] ?? day) + " end time", selection: time(day, \.end), displayedComponents: .hourAndMinute).labelsHidden()
                         }
                     }
                 }
-            }
+            } header: { Text("Call availability") } footer: { Text(hoursValid ? "Call times are offered within these hours." : "Each end time must be later than its start time.") }
             Section { Button("Save preferences") { Task { await session.perform {
                 let _: EmptyResponse = try await session.api.request("profile/preferences", method: "PUT", body: ["serviceCategories": services.sorted(), "serviceRadiusMiles": radius, "available": available, "timeZone": zone, "weeklyHours": hours.mapValues { ["start": $0.start, "end": $0.end] }])
                 await session.refresh(); session.notice = "Preferences saved."
-            } } }.disabled(session.busy || services.isEmpty || forms.isEmpty).nativePrimaryAction() }
+            } } }.disabled(session.busy || services.isEmpty || forms.isEmpty || !hoursValid).nativePrimaryAction() }
         }.navigationTitle("Project preferences").nativeErrors().task {
             if let pro = session.workspace?.profiles?.first(where: { $0.id == session.workspace?.user.id }) {
                 services = Set(pro.serviceCategories ?? [pro.category]); hours = pro.weeklyHours ?? [:]; radius = pro.serviceRadiusMiles ?? 25; available = pro.available ?? true; zone = pro.timeZone ?? zone

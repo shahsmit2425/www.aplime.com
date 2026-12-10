@@ -45,14 +45,8 @@ extension View {
     func nativePrimaryAction() -> some View {
         buttonStyle(NativePrimaryButton()).nativeBareRow()
     }
-    /// Collapses a row that only hosts tasks, sheets or dialogs.
-    func nativeHostRow() -> some View {
-        frame(height: 0).listRowInsets(EdgeInsets()).listRowSeparator(.hidden).accessibilityHidden(true)
-    }
     fileprivate func nativeGroupedChrome() -> some View {
-        // Rows size to their content so host rows can collapse.
         listSectionSpacing(24).headerProminence(.increased)
-            .environment(\.defaultMinListRowHeight, 1)
             .contentMargins(.bottom, 24, for: .scrollContent)
             .scrollContentBackground(.hidden).background(NativePalette.canvas)
             .tint(NativePalette.blue)
@@ -492,14 +486,49 @@ struct NativeOptionRow: View {
 struct NativeDetail: View {
     let label: String
     let value: String
-    init(_ label: String, value: String) { self.label = label; self.value = value }
+    let icon: String?
+    init(_ label: String, value: String, icon: String? = nil) { self.label = label; self.value = value; self.icon = icon }
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            Text(value).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 12) {
+            if let icon { NativeIconTile(icon: icon) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Text(value).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Outlined pill for one key fact, such as a service or a ZIP code.
+struct NativeFact: View {
+    let title: String
+    let icon: String
+    init(_ title: String, icon: String) { self.title = title; self.icon = icon }
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.footnote.weight(.semibold)).foregroundStyle(NativePalette.blue).accessibilityHidden(true)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(NativePalette.ink)
+        }
+        .padding(.horizontal, 12).frame(minHeight: 34)
+        .background(NativePalette.surface, in: Capsule()).overlay(Capsule().stroke(NativePalette.border))
+    }
+}
+
+/// Tinted callout for a status explanation inside a group.
+struct NativeNote: View {
+    let text: String
+    var icon = "info.circle.fill"
+    var tone: Color = NativePalette.blue
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(tone).accessibilityHidden(true)
+            Text(text).font(.subheadline).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12).background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.vertical, 2)
     }
 }
 

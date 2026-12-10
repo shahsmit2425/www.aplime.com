@@ -15,21 +15,49 @@ struct NativeSubscriptionView: View {
     @State private var billing: Billing?
     @State private var error: String?
     @State private var selected: Plan?
+    private func price(_ plan: Plan) -> String {
+        plan.months == 1 ? nativeMoney(plan.amount) + " per month" : nativeMoney(plan.amount) + " every \(plan.months) months"
+    }
+    private func perMonth(_ plan: Plan) -> String? {
+        guard plan.months > 1 else { return nil }
+        return (plan.amount % plan.months == 0 ? "" : "≈ ") + nativeMoney(plan.amount / plan.months) + "/mo"
+    }
+    private func planRow(_ plan: Plan, _ billing: Billing) -> some View {
+        let current = billing.currentPlan?.id == plan.id
+        return HStack(spacing: 12) {
+            Image(systemName: current ? "checkmark.circle.fill" : "circle").font(.title3)
+                .foregroundStyle(current ? NativePalette.blue : Color.secondary.opacity(0.6)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(plan.label).font(.headline).foregroundStyle(NativePalette.ink)
+                    if current { NativeBadge(title: "Current", status: "active") }
+                    else if billing.pendingChange?.plan.id == plan.id { NativeBadge(title: "Scheduled", status: "pending") }
+                }
+                Text(price(plan)).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if let monthly = perMonth(plan) { Text(monthly).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(NativePalette.ink) }
+        }.padding(.vertical, 4).contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
     var body: some View {
         AplimeList {
-            Section { NativeHero(title: "Your membership", subtitle: "Review your plan, billing dates, and subscription options.") }
             if let billing {
-                Section("Membership") {
-                    HStack {
-                        Text("Status").foregroundStyle(NativePalette.ink)
-                        Spacer(minLength: 8)
-                        NativeBadge(title: billing.status.replacingOccurrences(of: "_", with: " ").capitalized, status: billing.status)
-                    }
-                    if let plan = billing.currentPlan { LabeledContent("Billing period", value: plan.label) }
-                    if let end = billing.periodEnd { LabeledContent(billing.cancelAtPeriodEnd ? "Ends" : "Renews", value: nativeDate(end)) }
-                    if let problem = billing.pricingProblem { Label(problem, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(NativePalette.warning) }
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Aplime membership").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            NativeBadge(title: billing.status == "none" ? "Not enrolled" : billing.status.replacingOccurrences(of: "_", with: " ").capitalized, status: billing.status)
+                        }
+                        Text(billing.currentPlan?.label ?? "Membership").font(.title.weight(.bold)).foregroundStyle(NativePalette.ink)
+                        if let plan = billing.currentPlan { Text(price(plan)).font(.headline).foregroundStyle(NativePalette.ink) }
+                        if let end = billing.periodEnd {
+                            Label((billing.cancelAtPeriodEnd ? "Ends " : "Renews ") + nativeDate(end), systemImage: "calendar").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 6)
+                    if let problem = billing.pricingProblem { NativeNote(text: problem, icon: "exclamationmark.triangle.fill", tone: NativePalette.warning) }
                     if let change = billing.pendingChange {
-                        Text("Changes to \(change.plan.label) on \(nativeDate(change.effectiveAt)).").font(.subheadline)
+                        NativeNote(text: "Changes to \(change.plan.label) on \(nativeDate(change.effectiveAt)).", icon: "arrow.triangle.2.circlepath", tone: NativePalette.warning)
                         Button { Task { await session.perform {
                             let _: EmptyResponse = try await session.api.request("subscription/change/cancel", method: "POST", body: [:]); await load()
                         } } } label: { NativeRowLabel("Keep current billing period", icon: "arrow.uturn.backward", action: true) }.disabled(session.busy)
@@ -38,23 +66,14 @@ struct NativeSubscriptionView: View {
                         Button { Task { await session.perform {
                             let result: FileResponse = try await session.api.request("subscription/portal", method: "POST", body: [:])
                             try openStripe(result.url, open: openURL)
-                        } } } label: { NativeRowLabel("Manage payment method or cancellation", icon: "creditcard", action: true) }.disabled(session.busy)
+                        } } } label: { NativeRowLabel("Manage payment or cancel", icon: "creditcard", detail: "Opens Stripe's secure billing page.", action: true) }.disabled(session.busy)
                     }
                 }
                 if billing.canStartCheckout || billing.canChange {
                     Section(billing.canStartCheckout ? "Choose membership billing" : "Change billing period") {
                         ForEach(billing.plans) { plan in
-                            Button { selected = plan } label: {
-                                HStack(spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(plan.label).font(.headline).foregroundStyle(NativePalette.ink)
-                                        Text((Double(plan.amount) / 100).formatted(.currency(code: "USD")) + " every \(plan.months) month(s)").font(.subheadline).foregroundStyle(.secondary)
-                                    }
-                                    Spacer(minLength: 8)
-                                    if billing.currentPlan?.id == plan.id { NativeBadge(title: "Current", status: "active") }
-                                    else { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
-                                }.padding(.vertical, 2).contentShape(Rectangle())
-                            }.buttonStyle(.plain).disabled(session.busy || billing.currentPlan?.id == plan.id)
+                            if billing.currentPlan?.id == plan.id { planRow(plan, billing) }
+                            else { Button { selected = plan } label: { planRow(plan, billing) }.buttonStyle(.plain).disabled(session.busy) }
                         }
                     }
                 } else if !billing.canManage {

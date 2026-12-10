@@ -165,7 +165,7 @@ struct ProfessionalDetail: View {
                     }
                 }
             }
-        Section("Safety") { NativeSafetyActions(otherID: pro.id) }
+        if pro.id != session.workspace?.user.id { Section("Safety") { NativeSafetyActions(otherID: pro.id) } }
         }.navigationTitle("Professional").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $requesting) { PostProjectView(preferredProID: pro.id) }
             .toolbar {

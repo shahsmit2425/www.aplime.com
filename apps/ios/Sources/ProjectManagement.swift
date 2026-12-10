@@ -13,15 +13,24 @@ struct ProjectManagement: View {
     private let reasons = ["decline_award", "withdraw_quote", "reject_completion", "pause", "delete", "cancel", "dispute"]
     private let icons = ["accept_award": "checkmark.circle", "decline_award": "xmark.circle", "withdraw_award": "arrow.uturn.backward", "open_request": "person.3", "withdraw_quote": "arrow.uturn.backward", "start": "play.circle", "complete": "checkmark.seal", "confirm_completion": "checkmark.seal", "reject_completion": "xmark.seal", "pause": "pause.circle", "resume": "play.circle", "archive": "archivebox", "restore": "arrow.uturn.backward", "delete": "trash", "respond_cancellation": "arrowshape.turn.up.left", "withdraw_cancellation": "arrow.uturn.backward", "respond_appointment": "calendar.badge.clock", "cancel": "xmark.circle", "reschedule": "calendar.badge.plus", "dispute": "exclamationmark.triangle"]
     private let destructive = ["decline_award", "reject_completion", "delete", "cancel", "dispute"]
+    private var canEdit: Bool { latest.allowedActions?.contains("update_details") == true }
+    private var visibleActions: [String] {
+        (latest.allowedActions ?? []).filter { labels[$0] != nil && ($0 != "withdraw_quote" || (session.workspace?.quotes ?? []).contains { $0.projectId == project.id && $0.proId == session.workspace?.user.id && $0.status == "pending" }) }
+    }
     var body: some View {
+        // Sending an estimate is offered by the project screen, so this group can be empty.
+        if latest.allowedActions == nil || canEdit || !visibleActions.isEmpty {
+            section
+        }
+    }
+    private var section: some View {
         Section("Manage project") {
-            if let actions = latest.allowedActions {
-                if actions.contains("update_details") {
+            if latest.allowedActions != nil {
+                if canEdit {
                     NavigationLink { EditNativeProject(project: latest) } label: { NativeRowLabel("Edit details", icon: "pencil") }
                     NavigationLink { NativeProjectPhotos(project: latest) } label: { NativeRowLabel("Manage project photos", icon: "photo.on.rectangle") }
                 }
-                if actions.contains("quote") { NavigationLink { NativeQuoteEditor(project: latest) } label: { NativeRowLabel("Send or revise estimate", icon: "doc.text") } }
-                ForEach(actions.filter { labels[$0] != nil && ($0 != "withdraw_quote" || (session.workspace?.quotes ?? []).contains { $0.projectId == project.id && $0.proId == session.workspace?.user.id && $0.status == "pending" }) }, id: \.self) { key in
+                ForEach(visibleActions, id: \.self) { key in
                     Button { action = key } label: { NativeRowLabel(labels[key] ?? key, icon: icons[key] ?? "circle", tone: destructive.contains(key) ? NativePalette.danger : NativePalette.blue, action: true) }
                 }
             } else {
@@ -143,8 +152,8 @@ struct EditNativeProject: View {
                 title = project.title; description = project.description; urgency = project.urgency
                 category = project.category; answers = project.intake ?? [:]; property = project.propertyType
                 placeID = project.placeId ?? ""; address = project.address ?? ""; unit = project.addressUnit ?? ""
-                minBudget = project.budgetMin.map { String(Double($0) / 100) } ?? ""
-                maxBudget = project.budgetMax.map { String(Double($0) / 100) } ?? ""
+                minBudget = project.budgetMin.map(nativeAmountText) ?? ""
+                maxBudget = project.budgetMax.map(nativeAmountText) ?? ""
                 await loadForm()
             }
     }
@@ -164,37 +173,57 @@ struct NativeEstimates: View {
     let project: Project
     @State private var selected: Estimate?
     @State private var accept = true
+    private var customer: Bool { session.workspace?.user.id == project.customerId }
+    private func line(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value).foregroundStyle(NativePalette.ink).monospacedDigit().multilineTextAlignment(.trailing)
+        }.font(.subheadline)
+    }
+    private func block(_ label: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(text).font(.subheadline).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
+        }
+    }
     var body: some View {
         Section("Estimates") {
             let estimates = (session.workspace?.quotes ?? []).filter { $0.projectId == project.id }
             ForEach(estimates) { estimate in
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(session.workspace?.profiles?.first(where: { $0.id == estimate.proId })?.business ?? "Professional").font(.headline).foregroundStyle(NativePalette.ink)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.workspace?.profiles?.first(where: { $0.id == estimate.proId })?.business ?? "Professional").font(.headline).foregroundStyle(NativePalette.ink)
+                            Text("Revision \(estimate.revision)").font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer(minLength: 8)
                         NativeBadge(title: estimate.status.capitalized, status: estimate.status)
                     }
-                    if let amount = estimate.amount { Text((Double(amount) / 100).formatted(.currency(code: "USD"))).font(.title2.bold()).monospacedDigit().foregroundStyle(NativePalette.ink) }
-                    else { Text("Price pending assessment").font(.headline) }
-                    if estimate.assessmentRequired != true {
-                        if let labor = estimate.laborAmount { LabeledContent("Labor", value: (Double(labor) / 100).formatted(.currency(code: "USD"))) }
-                        if let materials = estimate.materialsAmount { LabeledContent("Materials", value: (Double(materials) / 100).formatted(.currency(code: "USD"))) }
-                        if let days = estimate.estimatedDays { Text("Estimated completion: \(days) days") }
-                        if let expiry = estimate.expiresAt { Text("Valid until " + nativeDate(expiry)).font(.footnote) }
+                    if let amount = estimate.amount { Text(nativeMoney(amount)).font(.largeTitle.weight(.bold)).monospacedDigit().foregroundStyle(NativePalette.ink) }
+                    else { NativeNote(text: "Price pending assessment", icon: "hourglass", tone: NativePalette.warning) }
+                    if estimate.assessmentRequired != true && (estimate.laborAmount != nil || estimate.materialsAmount != nil || estimate.estimatedDays != nil || estimate.expiresAt != nil) {
+                        VStack(spacing: 6) {
+                            if let labor = estimate.laborAmount { line("Labor", nativeMoney(labor)) }
+                            if let materials = estimate.materialsAmount { line("Materials", nativeMoney(materials)) }
+                            if let days = estimate.estimatedDays { line("Estimated completion", days == 1 ? "1 day" : "\(days) days") }
+                            if let expiry = estimate.expiresAt { line("Valid until", nativeDate(expiry)) }
+                        }
                     }
-                    Text("Revision \(estimate.revision)").font(.caption).foregroundStyle(.secondary)
-                    Text(estimate.description)
-                    if !estimate.timeline.isEmpty { Text(estimate.timeline).foregroundStyle(.secondary) }
-                    if !estimate.exclusions.isEmpty { Text("Exclusions: " + estimate.exclusions).font(.footnote) }
-                    if session.workspace?.user.id == project.customerId && ["requested", "quoted"].contains(project.status) && estimate.status == "pending" {
+                    if !estimate.description.isEmpty { block("Work included", estimate.description) }
+                    if !estimate.timeline.isEmpty { block("Timeline", estimate.timeline) }
+                    if !estimate.exclusions.isEmpty { block("Exclusions", estimate.exclusions) }
+                    if customer && ["requested", "quoted"].contains(project.status) && estimate.status == "pending" {
                         HStack(spacing: 10) {
-                            if estimate.amount != nil { Button("Accept estimate") { accept = true; selected = estimate }.buttonStyle(.borderedProminent) }
-                            Button("Decline", role: .destructive) { accept = false; selected = estimate }.buttonStyle(.bordered)
+                            if estimate.amount != nil { Button { accept = true; selected = estimate } label: { Text("Accept estimate").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent) }
+                            Button(role: .destructive) { accept = false; selected = estimate } label: { Text("Decline").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
                         }.buttonBorderShape(.capsule).controlSize(.large).disabled(session.busy)
                     }
                 }.padding(.vertical, 8)
             }
-            if estimates.isEmpty { Text("No estimates yet. Responses will appear here.").foregroundStyle(.secondary) }
+            if estimates.isEmpty {
+                Text(customer ? "No estimates yet. Responses from professionals appear here." : "No estimate has been sent for this project yet.").foregroundStyle(.secondary)
+            }
         }.confirmationDialog(accept ? "Accept this estimate?" : "Decline this estimate?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible) {
             Button("Confirm", role: accept ? nil : .destructive) {
                 guard let estimate = selected else { return }

@@ -307,8 +307,8 @@ struct PostProjectView: View {
             property = answer.contains("Commercial") ? "commercial" : answer.contains("Apartment") ? "apartment" : answer.hasPrefix("Other") ? "other" : "home"
             answers.removeValue(forKey: "propertyType")
         }
-        if case .number(let value) = draft["budgetMin"] { budgetMin = String(value / 100) }
-        if case .number(let value) = draft["budgetMax"] { budgetMax = String(value / 100) }
+        if case .number(let value) = draft["budgetMin"], let amount = Int(exactly: value.rounded()) { budgetMin = nativeAmountText(amount) }
+        if case .number(let value) = draft["budgetMax"], let amount = Int(exactly: value.rounded()) { budgetMax = nativeAmountText(amount) }
         self.draft = nil
     }
 

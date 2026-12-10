@@ -312,22 +312,68 @@ struct ProjectDetailView: View {
     @EnvironmentObject private var session: SessionStore
     let project: Project
     private var current: Project { ((session.workspace?.projects ?? []) + (session.workspace?.leads ?? [])).first(where: { $0.id == project.id }) ?? project }
+    @StateObject private var contact = NativeProjectContactModel()
+    @State private var thread: Discussion?
+    @State private var estimating = false
     private var professionals: [Professional] {
         (session.workspace?.profiles ?? []).filter { pro in
             pro.id == current.proId || pro.matchedProjectIds?.contains(current.id) == true ||
             (session.workspace?.quotes ?? []).contains(where: { $0.projectId == current.id && $0.proId == pro.id })
         }
     }
+    private var photos: [ProjectFile] {
+        (session.workspace?.uploads ?? []).filter { $0.projectId == current.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }
+    }
+    private var hasOwnEstimate: Bool {
+        (session.workspace?.quotes ?? []).contains { $0.projectId == current.id && $0.proId == session.workspace?.user.id }
+    }
+    private var timing: String {
+        ["urgent": "Urgent", "this_week": "This week", "this_month": "This month", "flexible": "Flexible"][current.urgency]
+            ?? current.urgency.replacingOccurrences(of: "_", with: " ").capitalized
+    }
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NativeBadge(title: current.statusLabel, status: current.status)
+            Text(current.title).font(.title.weight(.bold)).foregroundStyle(NativePalette.ink)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if !current.description.isEmpty { Text(current.description).foregroundStyle(.secondary).lineLimit(4) }
+            NativeFlow {
+                NativeFact(current.category, icon: NativeService.icon(current.category))
+                NativeFact(current.zip, icon: "mappin.and.ellipse")
+                NativeFact(timing, icon: "clock")
+                NativeFact(current.propertyType.capitalized, icon: "building.2")
+                if let scheduled = current.scheduledAt { NativeFact(nativeDate(scheduled), icon: "calendar") }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 4)
+        .nativeBareRow()
+    }
     var body: some View {
         AplimeList {
-            Section { NativeHero(title: current.title, subtitle: current.description, status: current.status, statusLabel: current.statusLabel, subtitleLines: 4) }
-            Section {
-                NavigationLink { NativeProjectOverview(project: current) } label: { NativeRowLabel("Details, photos and activity", icon: "doc.text.magnifyingglass", detail: current.category + " · " + current.zip) }
-                NativeProjectContactView(project: current)
-                NativeProjectCommunication(project: current)
+            Section { header }
+            if !photos.isEmpty {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(photos) { photo in
+                                ProjectPhotoView(file: photo, thumbnail: true)
+                                    .frame(width: 132, height: 132).background(NativePalette.blue.opacity(0.08))
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            }
+                        }.padding(.horizontal, 20)
+                    }.nativeBareRow()
+                }
             }
-            ProjectManagement(project: current)
+            if current.allowedActions?.contains("quote") == true {
+                Section { Button(hasOwnEstimate ? "Revise your estimate" : "Send an estimate") { estimating = true }.nativePrimaryAction() }
+            }
+            Section {
+                NavigationLink { NativeProjectOverview(project: current) } label: { NativeRowLabel("Details, photos and activity", icon: "doc.text.magnifyingglass") }
+                NativeProjectContactView(project: current, model: contact)
+                NativeProjectCommunication(project: current, thread: $thread)
+            }
             NativeEstimates(project: current)
+            ProjectManagement(project: current)
             if current.status == "completed" {
                 Section("Review") {
                     if current.customerId == session.workspace?.user.id && !(session.workspace?.reviews ?? []).contains(where: { $0.projectId == current.id }) {
@@ -344,6 +390,9 @@ struct ProjectDetailView: View {
             }
         }
         .navigationTitle("Project").navigationBarTitleDisplayMode(.inline).nativeErrors().refreshable { await session.refresh() }
+        .navigationDestination(isPresented: $estimating) { NativeQuoteEditor(project: current) }
+        .sheet(item: $thread) { value in NavigationStack { ConversationView(thread: value).toolbar { Button("Close") { thread = nil } } }.environmentObject(session) }
+        .task { await contact.load(current, session: session) }
     }
 }
 

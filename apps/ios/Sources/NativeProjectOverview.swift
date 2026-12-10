@@ -4,26 +4,33 @@ struct NativeProjectOverview: View {
     struct Activity: Decodable, Identifiable { let id: String; let summary: String; let reason: String?; let actor_name: String; let created_at: String }
     @EnvironmentObject private var session: SessionStore
     let project: Project
+    @StateObject private var contact = NativeProjectContactModel()
     @State private var activity: [Activity] = []
     @State private var forms: [ServiceForm] = []
     @State private var error: String?
+    private var photos: [ProjectFile] {
+        (session.workspace?.uploads ?? []).filter { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }
+    }
+    private var budget: String? {
+        switch (project.budgetMin, project.budgetMax) {
+        case let (low?, high?): return nativeMoney(low) + " – " + nativeMoney(high)
+        case let (low?, nil): return "From " + nativeMoney(low)
+        case let (nil, high?): return "Up to " + nativeMoney(high)
+        default: return nil
+        }
+    }
     var body: some View {
         AplimeList {
-            Section("Project details") {
-                VStack(alignment: .leading, spacing: 8) {
-                    NativeBadge(title: project.statusLabel, status: project.status)
-                    Text(project.title).font(.title3.weight(.bold)).foregroundStyle(NativePalette.ink).fixedSize(horizontal: false, vertical: true)
-                    Text(project.description).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }.padding(.vertical, 4)
-                LabeledContent("Service", value: project.category)
-                LabeledContent("Property", value: project.propertyType.capitalized)
-                LabeledContent("ZIP", value: project.zip)
-                if let address = project.address { NativeDetail("Address", value: address + " " + (project.addressUnit ?? "")) }
-                LabeledContent("Timing", value: project.urgency.replacingOccurrences(of: "_", with: " ").capitalized)
-                if let scheduled = project.scheduledAt { LabeledContent("Appointment", value: nativeDate(scheduled)) }
-                if let amount = project.budgetMin { LabeledContent("Budget from", value: (Double(amount) / 100).formatted(.currency(code: "USD"))) }
-                if let amount = project.budgetMax { LabeledContent("Budget up to", value: (Double(amount) / 100).formatted(.currency(code: "USD"))) }
-                NativeProjectContactView(project: project)
+            Section { NativeHero(title: project.title, subtitle: project.description, status: project.status, statusLabel: project.statusLabel) }
+            Section("Details") {
+                NativeDetail("Service", value: project.category, icon: NativeService.icon(project.category))
+                NativeDetail("Property", value: project.propertyType.capitalized, icon: "building.2")
+                NativeDetail("Timing", value: project.urgency.replacingOccurrences(of: "_", with: " ").capitalized, icon: "clock")
+                NativeDetail("ZIP code", value: project.zip, icon: "mappin.and.ellipse")
+                if let address = project.address { NativeDetail("Address", value: (address + " " + (project.addressUnit ?? "")).trimmingCharacters(in: .whitespaces), icon: "map") }
+                if let scheduled = project.scheduledAt { NativeDetail("Appointment", value: nativeDate(scheduled), icon: "calendar") }
+                if let budget { NativeDetail("Budget", value: budget, icon: "dollarsign.circle") }
+                NativeProjectContactView(project: project, model: contact)
             }
             if !(project.intake ?? [:]).isEmpty {
                 Section("Answers") {
@@ -33,20 +40,27 @@ struct NativeProjectOverview: View {
                     }
                 }
             }
-            Section("Photos") {
-                ForEach((session.workspace?.uploads ?? []).filter { $0.projectId == project.id && $0.status == "ready" && $0.contentType.hasPrefix("image/") }) { ProjectPhotoView(file: $0, expandable: true) }
+            if !photos.isEmpty {
+                Section("Photos") { ForEach(photos) { ProjectPhotoView(file: $0, expandable: true) } }
             }
-            Section("Activity") {
-                if let error { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger) }
-                ForEach(activity) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.summary).font(.subheadline.weight(.semibold)).foregroundStyle(NativePalette.ink)
-                        if let reason = item.reason { Text(reason).font(.subheadline) }
-                        Text(item.actor_name + " · " + nativeDate(item.created_at)).font(.caption).foregroundStyle(.secondary)
-                    }.padding(.vertical, 2)
+            if error != nil || !activity.isEmpty {
+                Section("Activity") {
+                    if let error { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(NativePalette.danger) }
+                    ForEach(activity) { item in
+                        HStack(alignment: .top, spacing: 12) {
+                            Circle().fill(NativePalette.blue).frame(width: 8, height: 8).padding(.top, 6).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.summary).font(.subheadline.weight(.semibold)).foregroundStyle(NativePalette.ink)
+                                if let reason = item.reason { Text(reason).font(.subheadline) }
+                                Text(item.actor_name + " · " + nativeDate(item.created_at)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.padding(.vertical, 2)
+                    }
                 }
             }
-        }.navigationTitle("Project details").task {
+        }.navigationTitle("Project details").navigationBarTitleDisplayMode(.inline)
+        .task { await contact.load(project, session: session) }
+        .task {
             do {
                 forms = try await session.api.request("project-form")
                 if project.customerId == session.workspace?.user.id || project.proId == session.workspace?.user.id {
@@ -57,34 +71,42 @@ struct NativeProjectOverview: View {
     }
 }
 
+@MainActor final class NativeProjectContactModel: ObservableObject {
+    @Published var contact: NativeProjectContact?
+    @Published var available = false
+    @Published var error: String?
+    func load(_ project: Project, session: SessionStore) async {
+        do {
+            if project.customerId == session.workspace?.user.id { contact = try await session.api.request("projects/\(project.id)/contact") }
+            else {
+                struct Preview: Decodable { let available: Bool }
+                let preview: Preview? = try await session.api.request("projects/\(project.id)/contact", query: [.init(name: "preview", value: "1")])
+                available = preview?.available ?? false
+            }
+            error = nil
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Contact rows for a project; the screen that shows them owns and loads the model.
 struct NativeProjectContactView: View {
     @EnvironmentObject private var session: SessionStore
     let project: Project
-    @State private var contact: NativeProjectContact?
-    @State private var available = false
-    @State private var error: String?
+    @ObservedObject var model: NativeProjectContactModel
     var body: some View {
-        if let contact {
+        if let contact = model.contact {
             if project.customerId == session.workspace?.user.id {
-                LabeledContent("Project contact", value: contact.phone)
-                LabeledContent("Share with professionals", value: contact.consentAt == nil ? "No — private" : "Yes — calls and texts")
-                NavigationLink { NativeContactSettings(project: project) } label: { NativeRowLabel("Change phone sharing", icon: "hand.raised") }
+                NativeDetail("Project contact", value: contact.phone, icon: "phone")
+                NavigationLink { NativeContactSettings(project: project) } label: {
+                    NativeRowLabel("Phone sharing", icon: "hand.raised", detail: contact.consentAt == nil ? "Private. Professionals message you in Aplime." : "Shared with matching professionals for calls and texts.")
+                }
             } else if let url = URL(string: "tel:" + contact.phone) { Link(destination: url) { NativeRowLabel("Call " + contact.phone, icon: "phone", action: true) } }
-        } else if available {
+        } else if model.available {
             Button { Task { await session.perform {
-                contact = try await session.api.request("projects/\(project.id)/contact/reveal", method: "POST", body: [:])
+                model.contact = try await session.api.request("projects/\(project.id)/contact/reveal", method: "POST", body: [:])
             } } } label: { NativeRowLabel("Reveal customer contact", icon: "eye", action: true) }.disabled(session.busy)
         }
-        if let error { Text(error).font(.footnote).foregroundStyle(.secondary) }
-        Color.clear.task {
-            do {
-                if project.customerId == session.workspace?.user.id { contact = try await session.api.request("projects/\(project.id)/contact") }
-                else {
-                    struct Preview: Decodable { let available: Bool }
-                    let preview: Preview? = try await session.api.request("projects/\(project.id)/contact", query: [.init(name: "preview", value: "1")]); available = preview?.available ?? false
-                }
-            } catch { self.error = error.localizedDescription }
-        }.nativeHostRow()
+        if let error = model.error { Text(error).font(.footnote).foregroundStyle(.secondary) }
     }
 }
 
@@ -108,10 +130,11 @@ struct NativeContactSettings: View {
     }
 }
 
+/// Message and call rows for a project; the screen that shows them presents `thread`.
 struct NativeProjectCommunication: View {
     @EnvironmentObject private var session: SessionStore
     let project: Project
-    @State private var thread: Discussion?
+    @Binding var thread: Discussion?
     var body: some View {
         if let existing = session.discussions.first(where: { $0.project_id == project.id || $0.projects?.contains(where: { $0.id == project.id }) == true }) {
             NavigationLink { ConversationView(thread: existing) } label: { NativeRowLabel("Messages about this project", icon: "bubble.left.and.bubble.right") }
@@ -125,6 +148,5 @@ struct NativeProjectCommunication: View {
         if let proID = project.proId ?? (session.workspace?.user.role == "pro" ? session.workspace?.user.id : nil), !["completed", "cancelled", "disputed"].contains(project.status) {
             NavigationLink { NativeCallBooking(projectID: project.id, proID: proID) } label: { NativeRowLabel("Schedule a call", icon: "video") }
         }
-        Color.clear.sheet(item: $thread) { value in NavigationStack { ConversationView(thread: value).toolbar { Button("Close") { thread = nil } } }.environmentObject(session) }.nativeHostRow()
     }
 }
